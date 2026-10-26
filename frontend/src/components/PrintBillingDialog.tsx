@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatMoney } from "@/lib/utils";
 import {
-  GST_RATE,
   calcBillingTotals,
   type BillingOptions,
   type ReceiptOrder,
@@ -39,29 +38,24 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
     return parsed;
   }, [wantDiscount, discountInput]);
 
-  const billing = useMemo(() => {
-    if (!wantDiscount || parsedValue <= 0) {
-      return calcBillingTotals(subtotal, undefined, order);
-    }
-    if (discountMode === "percent") {
-      return calcBillingTotals(
-        subtotal,
-        { discountPercent: Math.min(100, parsedValue) },
-        order
-      );
-    }
-    return calcBillingTotals(
-      subtotal,
-      { discountAmount: Math.min(parsedValue, subtotal) },
-      order
-    );
-  }, [subtotal, wantDiscount, parsedValue, discountMode, order]);
+  // Only the discount the cashier enters by hand — never the reward discount already
+  // stored on the order. `calcBillingTotals` adds `order.discountTotal` itself, so the
+  // preview and the printed bill must both receive just this manual piece; passing the
+  // combined figure back in would count the reward discount twice on the receipt.
+  const manualOptions = useMemo<BillingOptions | undefined>(() => {
+    if (!wantDiscount || parsedValue <= 0) return undefined;
+    if (discountMode === "percent") return { discountPercent: Math.min(100, parsedValue) };
+    return { discountAmount: Math.min(parsedValue, subtotal) };
+  }, [wantDiscount, parsedValue, discountMode, subtotal]);
 
-  // Orders priced by the guest menu carry its own tax rate, so label the bill with the
-  // rate actually charged rather than the dashboard default.
-  const gstPercent = billing.taxableAmount > 0
-    ? Math.round((billing.gstAmount / billing.taxableAmount) * 100)
-    : Math.round(GST_RATE * 100);
+  const billing = useMemo(
+    () => calcBillingTotals(subtotal, manualOptions, order),
+    [subtotal, manualOptions, order]
+  );
+
+  // Guest-menu orders carry their own tax rate, so `billing.gstPercent` labels the bill
+  // with the rate actually charged rather than the dashboard default.
+  const gstPercent = billing.gstPercent;
 
   useEffect(() => {
     if (!open) return;
@@ -86,7 +80,7 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
               </p>
               <h3 className="mt-1 font-display text-2xl text-[var(--text)]">{order.orderNumber}</h3>
               <p className="mt-1 text-sm text-[var(--text-muted)]">
-                GST {gstPercent}% added on total · confirm before print
+                GST {gstPercent}% {billing.taxInclusive ? "already in total" : "added on total"} · confirm before print
               </p>
             </div>
             <div className="rounded-xl border border-[var(--gold)]/35 bg-[var(--gold)]/10 px-3 py-2 text-right">
@@ -279,13 +273,7 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
           <button
             type="button"
             disabled={busy}
-            onClick={() =>
-              onConfirm(
-                discountMode === "percent" && billing.discountPercent > 0
-                  ? { discountPercent: billing.discountPercent }
-                  : { discountAmount: billing.discountAmount }
-              )
-            }
+            onClick={() => onConfirm(manualOptions ?? {})}
             className="flex-[1.35] rounded-xl bg-[var(--gold)] py-2.5 text-sm font-semibold text-[#101820] transition hover:brightness-110 disabled:opacity-50"
           >
             {busy ? "Printing…" : "Print KOT & Bill"}

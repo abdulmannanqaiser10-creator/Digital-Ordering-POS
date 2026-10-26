@@ -43,13 +43,21 @@ export type BillingTotals = {
   discountPercent: number;
   taxableAmount: number;
   gstAmount: number;
+  /** Tax as a whole percent of `taxableAmount` — 15 for our bills, 10 for guest-menu orders. */
+  gstPercent: number;
+  /** True when the stored `total` already contained the tax (guest / digital-menu orders). */
+  taxInclusive: boolean;
   grandTotal: number;
   /** Loyalty points spent, printed on the bill when a reward was redeemed. */
   rewardPoints: number;
   rewardName: string | null;
 };
 
-/** Subtotal → optional discount (Rs or %) → fixed 15% GST → grand total. */
+/**
+ * Subtotal → optional discount (Rs or %) → tax on the discounted amount → grand total.
+ * One implementation for the order summary, the print preview and the printed bill, so
+ * the three can never disagree.
+ */
 export function calcBillingTotals(
   subtotal: number,
   options?: BillingOptions,
@@ -79,11 +87,23 @@ export function calcBillingTotals(
   );
   const discountAmount = Math.min(storedDiscount + manualDiscount, safeSubtotal);
   const taxableAmount = Math.max(0, safeSubtotal - discountAmount);
-  // `Order.total` is stored pre-tax (subtotal − discountTotal, per the schema), so GST is
-  // always computed on the discounted taxable amount and added on top of it. The old
-  // `total − taxable` shortcut recovered tax from a total that never contained any, which
-  // printed Rs. 0 for every already-priced order.
-  const gstAmount = Math.round(taxableAmount * GST_RATE);
+  // `Order.total` means two different things depending on who wrote the order:
+  //  • guest / digital-menu orders store the amount already QUOTED to the guest —
+  //    `subtotal − discount + tax` (that app charges its own 10% sales tax);
+  //  • walking-customer orders created here store the pre-tax `subtotal − discount`.
+  // So read the tax off the stored total first (charged − what it should have been
+  // before tax), and only when the stored total carries no tax fall back to our GST
+  // rate. This keeps the bill equal to the charged amount while never printing Rs. 0.
+  const storedBase = Math.max(0, safeSubtotal - storedDiscount);
+  const chargedTotal = Math.max(0, Math.round(Number(stored?.total) || 0));
+  const embeddedTax = Math.max(0, chargedTotal - storedBase);
+  const taxRate = embeddedTax > 0 && storedBase > 0 ? embeddedTax / storedBase : GST_RATE;
+  // Reproduce the stored bill exactly while the taxable base is untouched; re-apply the
+  // same rate when the cashier takes an extra discount at print time.
+  const gstAmount =
+    embeddedTax > 0 && manualDiscount === 0
+      ? embeddedTax
+      : Math.round(taxableAmount * taxRate);
   const grandTotal = taxableAmount + gstAmount;
   return {
     subtotal: safeSubtotal,
@@ -91,6 +111,9 @@ export function calcBillingTotals(
     discountPercent,
     taxableAmount,
     gstAmount,
+    gstPercent:
+      taxableAmount > 0 ? Math.round((gstAmount / taxableAmount) * 100) : Math.round(taxRate * 100),
+    taxInclusive: embeddedTax > 0,
     grandTotal,
     rewardPoints: Math.max(0, Math.round(Number(stored?.rewardPoints) || 0)),
     rewardName: stored?.rewardName?.trim() || null,
@@ -358,11 +381,7 @@ export function buildReceiptHtml(
           ? `<tr><td class="l">Points redeemed</td><td class="r">${billing.rewardPoints} pts</td></tr>`
           : ""
       }
-      <tr><td class="l">GST ${
-        billing.taxableAmount > 0
-          ? Math.round((billing.gstAmount / billing.taxableAmount) * 100)
-          : Math.round(GST_RATE * 100)
-      }%</td><td class="r">${formatReceiptMoney(billing.gstAmount)}</td></tr>
+      <tr><td class="l">GST ${billing.gstPercent}%</td><td class="r">${formatReceiptMoney(billing.gstAmount)}</td></tr>
       <tr class="grand"><td class="l">TOTAL</td><td class="r">${formatReceiptMoney(billing.grandTotal)}</td></tr>
     </table>
 

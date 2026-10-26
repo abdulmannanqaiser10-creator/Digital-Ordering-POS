@@ -533,11 +533,14 @@ export function WalkingCustomerManager() {
 
           <div className="mt-auto shrink-0 space-y-3 border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-4 sm:px-5">
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Total</span>
+              <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Subtotal</span>
               <span className="font-display text-xl tabular-nums text-[var(--gold-bright)]">
                 {formatMoney(cartTotal)}
               </span>
             </div>
+            <p className="text-xs text-[var(--text-muted)]">
+              GST and any discount are added on this amount when the bill prints.
+            </p>
             <button
               type="button"
               disabled={cart.length === 0 || checkoutBusy}

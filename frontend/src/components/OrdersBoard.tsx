@@ -15,7 +15,12 @@ import {
   Trash2,
   Utensils,
 } from "lucide-react";
-import { printOrderReceipt, type BillingOptions, type ReceiptRestaurant } from "@/lib/printReceipt";
+import {
+  calcBillingTotals,
+  printOrderReceipt,
+  type BillingOptions,
+  type ReceiptRestaurant,
+} from "@/lib/printReceipt";
 import { PrintBillingDialog } from "@/components/PrintBillingDialog";
 import { toast } from "@/components/ToastProvider";
 import { ErrorBlock } from "@/components/StateBlocks";
@@ -1178,38 +1183,41 @@ export function OrdersBoard() {
 
             <div className="shrink-0">
             {(() => {
-              const subtotal = activeOrder.items.reduce((sum, item) => sum + item.subtotal, 0);
-              const discount = Math.min(Math.max(0, Math.round(activeOrder.discountTotal ?? 0)), subtotal);
-              const taxable = subtotal - discount;
-              // Stored `total` is the charged amount; walking-customer bills are already tax-inclusive.
-              const tax = Math.max(0, Math.round(activeOrder.total) - taxable);
+              // The very calculator the printed bill runs, so this summary and the
+              // receipt can never disagree on subtotal, discount, points, tax or total.
+              const billing = calcBillingTotals(
+                activeOrder.items.reduce((sum, item) => sum + item.subtotal, 0),
+                undefined,
+                activeOrder
+              );
               return (
                 <div className="mt-4 space-y-2 border-t border-[var(--border)] pt-4 text-sm">
                   <div className="flex items-center justify-between gap-3 text-[var(--text-muted)]">
                     <span>Subtotal</span>
-                    <span className="shrink-0 tabular-nums">{formatMoney(subtotal)}</span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(billing.subtotal)}</span>
                   </div>
-                  {discount > 0 && (
-                    <>
-                      <div className="flex items-center justify-between gap-3 text-[#22c55e]">
-                        <span>{activeOrder.rewardName || "Discount"}</span>
-                        <span className="shrink-0 tabular-nums">−{formatMoney(discount)}</span>
-                      </div>
-                      {activeOrder.rewardPoints ? (
-                        <div className="flex items-center justify-between gap-3 text-[var(--text-dim)]">
-                          <span>Points redeemed</span>
-                          <span className="shrink-0 tabular-nums">{activeOrder.rewardPoints} pts</span>
-                        </div>
-                      ) : null}
-                    </>
+                  {billing.discountAmount > 0 && (
+                    <div className="flex items-center justify-between gap-3 text-[#22c55e]">
+                      <span>
+                        {billing.rewardName || "Discount"}
+                        {billing.discountPercent > 0 ? ` (${billing.discountPercent}%)` : ""}
+                      </span>
+                      <span className="shrink-0 tabular-nums">−{formatMoney(billing.discountAmount)}</span>
+                    </div>
+                  )}
+                  {billing.rewardPoints > 0 && (
+                    <div className="flex items-center justify-between gap-3 text-[var(--text-dim)]">
+                      <span>Points redeemed</span>
+                      <span className="shrink-0 tabular-nums">{billing.rewardPoints} pts</span>
+                    </div>
                   )}
                   <div className="flex items-center justify-between gap-3 text-[var(--text-muted)]">
-                    <span>Tax</span>
-                    <span className="shrink-0 tabular-nums">{formatMoney(tax)}</span>
+                    <span>Tax ({billing.gstPercent}%)</span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(billing.gstAmount)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3 border-t border-[var(--border)] pt-3 text-base font-bold">
                     <span>Total</span>
-                    <span className="shrink-0 tabular-nums text-[var(--gold-dim)]">{formatMoney(activeOrder.total)}</span>
+                    <span className="shrink-0 tabular-nums text-[var(--gold-dim)]">{formatMoney(billing.grandTotal)}</span>
                   </div>
                 </div>
               );

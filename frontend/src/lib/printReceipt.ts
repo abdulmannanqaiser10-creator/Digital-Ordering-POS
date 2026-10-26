@@ -79,12 +79,12 @@ export function calcBillingTotals(
   );
   const discountAmount = Math.min(storedDiscount + manualDiscount, safeSubtotal);
   const taxableAmount = Math.max(0, safeSubtotal - discountAmount);
-  const chargedTotal = Math.max(0, Math.round(Number(stored?.total) || 0));
-  // Once the guest has been charged, the bill must reproduce that charge —
-  // re-applying this module's GST rate on top would print a different total.
-  const gstAmount =
-    chargedTotal > 0 ? Math.max(0, chargedTotal - taxableAmount) : Math.round(taxableAmount * GST_RATE);
-  const grandTotal = chargedTotal > 0 ? chargedTotal : taxableAmount + gstAmount;
+  // `Order.total` is stored pre-tax (subtotal − discountTotal, per the schema), so GST is
+  // always computed on the discounted taxable amount and added on top of it. The old
+  // `total − taxable` shortcut recovered tax from a total that never contained any, which
+  // printed Rs. 0 for every already-priced order.
+  const gstAmount = Math.round(taxableAmount * GST_RATE);
+  const grandTotal = taxableAmount + gstAmount;
   return {
     subtotal: safeSubtotal,
     discountAmount,

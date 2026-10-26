@@ -86,7 +86,7 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
               </p>
               <h3 className="mt-1 font-display text-2xl text-[var(--text)]">{order.orderNumber}</h3>
               <p className="mt-1 text-sm text-[var(--text-muted)]">
-                GST {gstPercent}% included · confirm before print
+                GST {gstPercent}% added on total · confirm before print
               </p>
             </div>
             <div className="rounded-xl border border-[var(--gold)]/35 bg-[var(--gold)]/10 px-3 py-2 text-right">

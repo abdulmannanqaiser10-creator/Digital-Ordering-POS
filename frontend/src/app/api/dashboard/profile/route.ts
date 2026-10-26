@@ -21,7 +21,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body !== "object") {
+    return NextResponse.json({ error: "Send a JSON body with the fields to update." }, { status: 400 });
+  }
+  if (body.name !== undefined && !String(body.name).trim()) {
+    return NextResponse.json({ error: "Business name cannot be empty." }, { status: 400 });
+  }
 
   const restaurant = await prisma.restaurant.update({
     where: { id: session.user.restaurantId },

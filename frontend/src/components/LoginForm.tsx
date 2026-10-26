@@ -37,12 +37,12 @@ export function LoginForm() {
   }
 
   const inputClass =
-    "w-full rounded-xl border border-[#2e3b47] bg-[#101820] px-4 py-3 text-sm text-white outline-none placeholder:text-[#8a8478] focus:border-[#c6a15b] focus:ring-1 focus:ring-[#c6a15b]/40";
+    "w-full rounded-xl border border-[var(--border)] bg-[var(--bg-soft)] px-4 py-3 text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-dim)] focus:border-[var(--gold)] focus:ring-1 focus:ring-[var(--gold)]/40";
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
       <label className="block text-sm">
-        <span className="mb-1.5 block text-[#b9b2a5]">Email</span>
+        <span className="mb-1.5 block text-[var(--text-muted)]">Email</span>
         <input
           type="email"
           required
@@ -53,7 +53,7 @@ export function LoginForm() {
         />
       </label>
       <label className="block text-sm">
-        <span className="mb-1.5 block text-[#b9b2a5]">Password</span>
+        <span className="mb-1.5 block text-[var(--text-muted)]">Password</span>
         <input
           type="password"
           required
@@ -65,7 +65,7 @@ export function LoginForm() {
       </label>
 
       {error && (
-        <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+        <p className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)]">
           {error}
         </p>
       )}
@@ -73,7 +73,7 @@ export function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="w-full rounded-md bg-[#c6a15b] py-3.5 text-sm font-bold uppercase tracking-wider text-[#f2ede3] disabled:opacity-60"
+        className="w-full rounded-md bg-[var(--gold)] py-3.5 text-sm font-bold uppercase tracking-wider text-[var(--text)] transition hover:brightness-105 disabled:opacity-60"
       >
         {loading ? "Signing in…" : "Sign in"}
       </button>

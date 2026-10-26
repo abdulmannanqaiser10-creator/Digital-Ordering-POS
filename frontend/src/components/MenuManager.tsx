@@ -1,15 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ImagePlus } from "lucide-react";
+import { Gift, ImagePlus } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/ToastProvider";
+import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/StateBlocks";
+import { ApiError, apiJson } from "@/lib/api";
 
 type MenuItem = {
   id: string;
   name: string;
   description: string | null;
   price: number;
+  costPrice: number | null;
   imageUrl: string | null;
   available: boolean;
   categoryId: string;
@@ -22,19 +25,38 @@ type Category = {
   items: MenuItem[];
 };
 
+type CategoriesPayload = {
+  categories?: Category[];
+};
+
+type LoyaltyReward = {
+  id: string;
+  name: string;
+  description: string | null;
+  pointsCost: number;
+};
+
 const emptyItem = {
   name: "",
   description: "",
   price: "",
+  costPrice: "",
   imageUrl: "",
   categoryId: "",
 };
 
 export function MenuManager() {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [itemForm, setItemForm] = useState(emptyItem);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [rewardsLoading, setRewardsLoading] = useState(true);
+  const [rewardsError, setRewardsError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<MenuItem | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -46,14 +68,40 @@ export function MenuManager() {
   const formRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    const res = await fetch("/api/dashboard/categories");
-    const data = await res.json();
-    const cats: Category[] = data.categories ?? [];
-    setCategories(cats);
-    setLoading(false);
-    setItemForm((f) =>
-      f.categoryId || !cats[0] ? f : { ...f, categoryId: cats[0].id }
-    );
+    try {
+      const data = await apiJson<CategoriesPayload>("/api/dashboard/categories");
+      if (!Array.isArray(data.categories)) {
+        throw new Error("The menu response did not include its category list.");
+      }
+      const cats = data.categories;
+      setCategories(cats);
+      setError(null);
+      setItemForm((f) =>
+        f.categoryId || !cats[0] ? f : { ...f, categoryId: cats[0].id }
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load menu.");
+    } finally {
+      setLoading(false);
+      setRetrying(false);
+    }
+  }, []);
+
+  const loadRewards = useCallback(async () => {
+    try {
+      const data = await apiJson<{ rewards: LoyaltyReward[] }>("/api/dashboard/rewards?catalog=1", {
+        cache: "no-store",
+      });
+      if (!Array.isArray(data.rewards)) {
+        throw new Error("The rewards response did not include its catalog.");
+      }
+      setRewards(data.rewards);
+      setRewardsError(null);
+    } catch (e) {
+      setRewardsError(e instanceof Error ? e.message : "Could not load available rewards.");
+    } finally {
+      setRewardsLoading(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -63,17 +111,35 @@ export function MenuManager() {
     return () => clearTimeout(timer);
   }, [load]);
 
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadRewards();
+    };
+    const timer = window.setTimeout(() => void loadRewards(), 0);
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [loadRewards]);
+
   async function renameCategory() {
-    if (!catToEdit || !catEditName.trim()) return;
+    if (!catToEdit || !catEditName.trim() || catBusy) return;
     setCatBusy(true);
     try {
-      await fetch("/api/dashboard/categories", {
+      await apiJson("/api/dashboard/categories", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: catToEdit.id, name: catEditName.trim() }),
       });
       toast.success("Category renamed.");
-      load();
+      await load();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not rename the category.");
     } finally {
       setCatBusy(false);
       setCatToEdit(null);
@@ -81,11 +147,14 @@ export function MenuManager() {
   }
 
   async function deleteCategory(id: string) {
+    if (catBusy) return;
     setCatBusy(true);
     try {
-      await fetch(`/api/dashboard/categories?id=${id}`, { method: "DELETE" });
+      await apiJson(`/api/dashboard/categories?id=${id}`, { method: "DELETE" });
       toast.success("Category deleted.");
-      load();
+      await load();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not delete the category.");
     } finally {
       setCatBusy(false);
       setCatToDel(null);
@@ -94,51 +163,71 @@ export function MenuManager() {
 
   async function saveItem(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     const payload = {
       name: itemForm.name.trim(),
       description: itemForm.description.trim() || null,
       price: Number(itemForm.price),
+      costPrice: itemForm.costPrice.trim() === "" ? null : Number(itemForm.costPrice),
       imageUrl: itemForm.imageUrl.trim() || null,
       categoryId: itemForm.categoryId,
       available: true,
     };
 
-    if (editingItem) {
-      await fetch("/api/dashboard/items", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editingItem.id, ...payload }),
-      });
-      setEditingItem(null);
-      toast.success("Item updated.");
-    } else {
-      await fetch("/api/dashboard/items", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      toast.success("Item created.");
-    }
+    setSaving(true);
+    try {
+      if (editingItem) {
+        await apiJson("/api/dashboard/items", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: editingItem.id, ...payload }),
+        });
+        setEditingItem(null);
+        toast.success("Item updated.");
+      } else {
+        await apiJson("/api/dashboard/items", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        toast.success("Item created.");
+      }
 
-    setItemForm((f) => ({ ...emptyItem, categoryId: f.categoryId }));
-    load();
+      setItemForm((f) => ({ ...emptyItem, categoryId: f.categoryId }));
+      await load();
+    } catch (e2) {
+      toast.error(e2 instanceof ApiError ? e2.message : "Could not save the item.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function toggleAvailable(item: MenuItem) {
-    await fetch("/api/dashboard/items", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: item.id, available: !item.available }),
-    });
-    load();
+    if (togglingId) return;
+    setTogglingId(item.id);
+    try {
+      await apiJson("/api/dashboard/items", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, available: !item.available }),
+      });
+      await load();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not update availability.");
+    } finally {
+      setTogglingId(null);
+    }
   }
 
   async function deleteItem(id: string) {
+    if (deleting) return;
     setDeleting(true);
     try {
-      await fetch(`/api/dashboard/items?id=${id}`, { method: "DELETE" });
+      await apiJson(`/api/dashboard/items?id=${id}`, { method: "DELETE" });
       toast.success("Item deleted.");
-      load();
+      await load();
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not delete the item.");
     } finally {
       setDeleting(false);
       setItemToDelete(null);
@@ -151,6 +240,7 @@ export function MenuManager() {
       name: item.name,
       description: item.description ?? "",
       price: String(item.price),
+      costPrice: item.costPrice != null ? String(item.costPrice) : "",
       imageUrl: item.imageUrl ?? "",
       categoryId: item.categoryId,
     });
@@ -162,74 +252,89 @@ export function MenuManager() {
   async function onImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || uploading) return;
 
     setUploading(true);
     try {
       const body = new FormData();
       body.append("file", file);
-      const res = await fetch("/api/dashboard/upload", { method: "POST", body });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Image upload failed.");
+      const data = await apiJson<{ url?: string }>("/api/dashboard/upload", {
+        method: "POST",
+        body,
+      });
+      if (!data.url) {
+        toast.error("Image upload failed.");
         return;
       }
-      setItemForm((f) => ({ ...f, imageUrl: data.url }));
+      setItemForm((f) => ({ ...f, imageUrl: data.url as string }));
       toast.success("Image uploaded.");
-    } catch {
-      toast.error("Image upload failed.");
+    } catch (e2) {
+      toast.error(e2 instanceof ApiError ? e2.message : "Image upload failed.");
     } finally {
       setUploading(false);
     }
   }
 
-  if (loading) {
-    return <p className="text-sm text-[#a39b8c]">Loading menu…</p>;
+  if (loading) return <LoadingBlock label="Loading menu…" />;
+
+  if (error && categories.length === 0) {
+    return (
+      <ErrorBlock
+        message={error}
+        onRetry={() => {
+          setRetrying(true);
+          load();
+        }}
+        retrying={retrying}
+      />
+    );
   }
+
+  const allItems = categories.flatMap((cat) => cat.items);
 
   return (
     <div className="space-y-8">
       {/* Delete confirmation modal */}
       {itemToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-[#2e3b47] bg-[#1a2530] shadow-2xl shadow-black/50">
+          <div className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text)] shadow-2xl shadow-black/50">
             {/* Red warning banner */}
-            <div className="flex items-center gap-3 bg-red-500/10 px-5 py-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/20">
-                <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+            <div className="flex items-center gap-3 bg-[var(--danger)]/[0.06] px-5 py-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--danger)]/[0.12]">
+                <svg className="h-5 w-5 text-[var(--danger)]" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                 </svg>
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Delete Menu Item</p>
-                <p className="text-xs text-[#b9b2a5]">This action cannot be undone</p>
+                <p className="text-sm font-semibold text-[var(--text)]">Delete Menu Item</p>
+                <p className="text-xs text-[var(--text-muted)]">This action cannot be undone</p>
               </div>
             </div>
             {/* Item details */}
             <div className="px-5 py-4">
-              <p className="text-sm text-[#f2ede3]">
+              <p className="text-sm text-[var(--text)]">
                 Are you sure you want to delete{" "}
-                <span className="font-semibold text-white">{itemToDelete.name}</span> from the menu?
+                <span className="font-semibold text-[var(--text)]">{itemToDelete.name}</span> from the menu?
               </p>
-              <div className="mt-3 rounded-xl border border-[#2e3b47] bg-[#151e28] p-3 text-sm">
+              <div className="mt-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-sm">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#b9b2a5]">Price</span>
-                  <span className="font-semibold text-[#ead498]">{formatMoney(itemToDelete.price)}</span>
+                  <span className="text-[var(--text-muted)]">Price</span>
+                  <span className="font-semibold text-[var(--gold-dim)]">{formatMoney(itemToDelete.price)}</span>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between">
-                  <span className="text-[#b9b2a5]">Status</span>
-                  <span className={itemToDelete.available ? "text-[#22c55e]" : "text-[#ef4444]"}>
+                  <span className="text-[var(--text-muted)]">Status</span>
+                  <span className={itemToDelete.available ? "text-[var(--success)]" : "text-[var(--danger)]"}>
                     {itemToDelete.available ? "Available" : "Unavailable"}
                   </span>
                 </div>
               </div>
             </div>
             {/* Actions */}
-            <div className="flex gap-3 border-t border-[#2e3b47] px-5 py-4">
+            <div className="flex gap-3 border-t border-[var(--border)] px-5 py-4">
               <button
                 type="button"
                 onClick={() => setItemToDelete(null)}
-                className="flex-1 rounded-xl border border-[#2e3b47] bg-[#1a2530] py-2.5 text-sm font-medium text-[#f2ede3] transition hover:bg-[#222]"
+                className="btn-secondary flex-1"
               >
                 Cancel
               </button>
@@ -237,7 +342,7 @@ export function MenuManager() {
                 type="button"
                 disabled={deleting}
                 onClick={() => deleteItem(itemToDelete.id)}
-                className="flex-1 rounded-xl bg-red-500 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600 disabled:opacity-50"
+                className="flex-1 rounded-xl bg-[var(--danger)] py-2.5 text-sm font-semibold text-[var(--text)] transition hover:brightness-110 disabled:opacity-50"
               >
                 {deleting ? (
                   <span className="flex items-center justify-center gap-2">
@@ -259,21 +364,21 @@ export function MenuManager() {
       {/* Category rename modal */}
       {catToEdit && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-[#2e3b47] bg-[#1a2530] p-5 shadow-2xl shadow-black/50">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#c6a15b]">Rename Category</p>
-            <h3 className="mt-3 text-lg font-semibold text-white">{catToEdit.name}</h3>
+          <div className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 text-[var(--text)] shadow-2xl shadow-black/50">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--gold-dim)]">Rename Category</p>
+            <h3 className="mt-3 text-lg font-semibold text-[var(--text)]">{catToEdit.name}</h3>
             <input
               autoFocus
               value={catEditName}
               onChange={(e) => setCatEditName(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); renameCategory(); } }}
-              className="mt-4 w-full rounded-xl border border-[#2e3b47] bg-[#151e28] px-3 py-2.5 text-sm text-white outline-none focus:border-[#c6a15b]"
+              className="input-theme mt-4 w-full rounded-xl px-3 py-2.5 text-sm"
             />
             <div className="mt-5 flex gap-3">
               <button
                 type="button"
                 onClick={() => setCatToEdit(null)}
-                className="flex-1 rounded-xl border border-[#2e3b47] bg-[#1a2530] py-2.5 text-sm font-medium text-[#f2ede3] transition hover:bg-[#222]"
+                className="btn-secondary flex-1"
               >
                 Cancel
               </button>
@@ -281,7 +386,7 @@ export function MenuManager() {
                 type="button"
                 disabled={catBusy || !catEditName.trim()}
                 onClick={renameCategory}
-                className="flex-1 rounded-xl bg-[#c6a15b] py-2.5 text-sm font-semibold text-black transition hover:bg-[#ddbe7e] disabled:opacity-50"
+                className="btn-primary flex-1"
               >
                 {catBusy ? "Saving…" : "Save"}
               </button>
@@ -293,30 +398,30 @@ export function MenuManager() {
       {/* Category delete modal */}
       {catToDel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm overflow-hidden rounded-2xl border border-[#2e3b47] bg-[#1a2530] shadow-2xl shadow-black/50">
-            <div className="flex items-center gap-3 bg-red-500/10 px-5 py-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/20">
-                <svg className="h-5 w-5 text-red-400" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+          <div className="w-full max-w-sm max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text)] shadow-2xl shadow-black/50">
+            <div className="flex items-center gap-3 bg-[var(--danger)]/[0.06] px-5 py-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--danger)]/[0.12]">
+                <svg className="h-5 w-5 text-[var(--danger)]" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                 </svg>
               </div>
               <div>
-                <p className="text-sm font-semibold text-white">Delete Category</p>
-                <p className="text-xs text-[#b9b2a5]">This will also remove all items inside</p>
+                <p className="text-sm font-semibold text-[var(--text)]">Delete Category</p>
+                <p className="text-xs text-[var(--text-muted)]">This will also remove all items inside</p>
               </div>
             </div>
             <div className="px-5 py-4">
-              <p className="text-sm text-[#f2ede3]">
+              <p className="text-sm text-[var(--text)]">
                 Are you sure you want to delete{" "}
-                <span className="font-semibold text-white">{catToDel.name}</span> and its{" "}
-                <span className="font-medium text-white">{catToDel.items.length}</span> item{catToDel.items.length !== 1 ? "s" : ""}?
+                <span className="font-semibold text-[var(--text)]">{catToDel.name}</span> and its{" "}
+                <span className="font-medium text-[var(--text)]">{catToDel.items.length}</span> item{catToDel.items.length !== 1 ? "s" : ""}?
               </p>
             </div>
-            <div className="flex gap-3 border-t border-[#2e3b47] px-5 py-4">
+            <div className="flex gap-3 border-t border-[var(--border)] px-5 py-4">
               <button
                 type="button"
                 onClick={() => setCatToDel(null)}
-                className="flex-1 rounded-xl border border-[#2e3b47] bg-[#1a2530] py-2.5 text-sm font-medium text-[#f2ede3] transition hover:bg-[#222]"
+                className="btn-secondary flex-1"
               >
                 Cancel
               </button>
@@ -324,7 +429,7 @@ export function MenuManager() {
                 type="button"
                 disabled={catBusy}
                 onClick={() => deleteCategory(catToDel.id)}
-                className="flex-1 rounded-xl bg-red-500 py-2.5 text-sm font-semibold text-white transition hover:bg-red-600 disabled:opacity-50"
+                className="flex-1 rounded-xl bg-[var(--danger)] py-2.5 text-sm font-semibold text-[var(--text)] transition hover:brightness-110 disabled:opacity-50"
               >
                 {catBusy ? "Deleting…" : "Delete"}
               </button>
@@ -341,26 +446,83 @@ export function MenuManager() {
         </p>
       </div>
 
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-4 sm:px-5">
+          <div className="flex items-center gap-3">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--gold)]/10 text-[var(--gold-dim)]">
+              <Gift className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[var(--text)]">Available Rewards</h2>
+              <p className="text-xs text-[var(--text-muted)]">Active rewards from Rewards &amp; Loyalty</p>
+            </div>
+          </div>
+          {!rewardsLoading && !rewardsError && (
+            <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
+              {rewards.length} available
+            </span>
+          )}
+        </div>
+        {rewardsLoading ? (
+          <p className="px-5 py-6 text-sm text-[var(--text-muted)]">Loading rewards…</p>
+        ) : rewardsError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <p role="alert" className="text-sm text-[var(--danger)]">{rewardsError}</p>
+            <button type="button" onClick={() => void loadRewards()} className="btn-secondary px-3 py-1.5 text-xs">
+              Retry
+            </button>
+          </div>
+        ) : rewards.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-[var(--text-muted)]">No active rewards have been added yet.</p>
+        ) : (
+          <ul className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+            {rewards.map((reward) => (
+              <li key={reward.id} className="flex min-w-0 items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+                <Gift className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold-dim)]" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-[var(--text)]">{reward.name}</p>
+                  {reward.description && <p className="mt-1 line-clamp-2 text-xs text-[var(--text-muted)]">{reward.description}</p>}
+                </div>
+                <span className="shrink-0 rounded-full bg-[var(--gold)]/10 px-2 py-1 text-xs font-semibold tabular-nums text-[var(--gold-dim)]">
+                  {reward.pointsCost.toLocaleString()} pts
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {error && (
+        <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/[0.06] px-3 py-2 text-xs text-[var(--danger)]">
+          {error}
+        </div>
+      )}
+
       {/* Item form */}
-      <section ref={formRef} className="rounded-2xl border bg-white/[0.03] p-5 transition-colors duration-300" style={{ borderColor: editingItem ? "rgba(198,161,91,0.4)" : "rgba(255,255,255,0.1)" }}>
+      <section
+        ref={formRef}
+        className={`rounded-2xl border p-5 transition-colors duration-300 ${
+          editingItem ? "border-[var(--gold)]/40" : "border-[var(--border)]"
+        } bg-[var(--bg-card)]`}
+      >
         {editingItem && (
-          <div className="mb-3 flex items-center justify-between rounded-xl border border-[#c6a15b]/30 bg-[#c6a15b]/10 px-4 py-2.5">
+          <div className="mb-3 flex items-center justify-between rounded-xl border border-[var(--gold)]/30 bg-[var(--gold)]/10 px-4 py-2.5">
             <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#c6a15b]/20 text-[10px] font-bold text-[#ddbe7e]">✎</span>
-              <span className="text-sm text-[#ddbe7e]">
-                Editing <span className="font-semibold text-white">{editingItem.name}</span>
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--gold)]/20 text-[10px] font-bold text-[var(--gold-dim)]">✎</span>
+              <span className="text-sm text-[var(--gold-dim)]">
+                Editing <span className="font-semibold text-[var(--text)]">{editingItem.name}</span>
               </span>
             </div>
             <button
               type="button"
               onClick={() => { setEditingItem(null); setItemForm((f) => ({ ...emptyItem, categoryId: f.categoryId })); }}
-              className="rounded-lg border border-[#c6a15b]/30 px-2.5 py-1 text-xs font-medium text-[#ddbe7e] transition hover:bg-[#c6a15b]/10"
+              className="rounded-lg border border-[var(--gold)]/30 px-2.5 py-1 text-xs font-medium text-[var(--gold-dim)] transition hover:bg-[var(--gold)]/10"
             >
               Cancel edit
             </button>
           </div>
         )}
-        <h2 className="font-medium text-white">
+        <h2 className="font-medium text-[var(--text)]">
           {editingItem ? "Edit item" : "Add menu item"}
         </h2>
         <form onSubmit={saveItem} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -369,7 +531,7 @@ export function MenuManager() {
             value={itemForm.name}
             onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
             placeholder="Name"
-            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-[#c6a15b]"
+            className="input-theme rounded-xl px-3 py-2 text-sm"
           />
           <input
             required
@@ -379,13 +541,22 @@ export function MenuManager() {
             value={itemForm.price}
             onChange={(e) => setItemForm({ ...itemForm, price: e.target.value })}
             placeholder="Price"
-            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-[#c6a15b]"
+            className="input-theme rounded-xl px-3 py-2 text-sm"
+          />
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            value={itemForm.costPrice}
+            onChange={(e) => setItemForm({ ...itemForm, costPrice: e.target.value })}
+            placeholder="Unit cost (for profit reports, optional)"
+            className="input-theme rounded-xl px-3 py-2 text-sm"
           />
           <select
             required
             value={itemForm.categoryId}
             onChange={(e) => setItemForm({ ...itemForm, categoryId: e.target.value })}
-            className="rounded-xl border border-white/10 bg-[#1a2530] px-3 py-2 text-sm outline-none focus:border-[#c6a15b]"
+            className="input-theme rounded-xl px-3 py-2 text-sm"
           >
             <option value="">Select category</option>
             {categories.map((c) => (
@@ -398,20 +569,20 @@ export function MenuManager() {
             value={itemForm.imageUrl}
             onChange={(e) => setItemForm({ ...itemForm, imageUrl: e.target.value })}
             placeholder="Image URL (or upload below)"
-            className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-[#c6a15b]"
+            className="input-theme rounded-xl px-3 py-2 text-sm"
           />
-          <div className="sm:col-span-2 flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-[#c6a15b]/40 bg-black/20 p-3">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-[#1a2530]">
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-4 rounded-xl border border-dashed border-[var(--gold)]/40 bg-[var(--bg-soft)] p-3">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)]">
               {itemForm.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={itemForm.imageUrl} alt="Preview" className="h-full w-full object-cover" />
               ) : (
-                <ImagePlus className="h-7 w-7 text-[#666]" />
+                <ImagePlus className="h-7 w-7 text-[var(--text-muted)]" />
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium text-white">Dish image</p>
-              <p className="mt-0.5 text-xs text-[#888]">JPG, PNG, WEBP, or GIF · max 2MB</p>
+              <p className="text-sm font-medium text-[var(--text)]">Dish image</p>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">JPG, PNG, WEBP, or GIF · max 2MB</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <input
                   ref={fileInputRef}
@@ -424,7 +595,7 @@ export function MenuManager() {
                   type="button"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="rounded-lg border border-[#c6a15b]/50 bg-[#c6a15b]/10 px-3 py-1.5 text-xs font-semibold text-[#ddbe7e] disabled:opacity-50"
+                  className="rounded-lg border border-[var(--gold)]/50 bg-[var(--gold)]/10 px-3 py-1.5 text-xs font-semibold text-[var(--gold-dim)] disabled:opacity-50"
                 >
                   {uploading ? "Uploading…" : "Choose image from file"}
                 </button>
@@ -432,7 +603,7 @@ export function MenuManager() {
                   <button
                     type="button"
                     onClick={() => setItemForm((f) => ({ ...f, imageUrl: "" }))}
-                    className="rounded-lg border border-white/10 px-3 py-1.5 text-xs text-[#aaa]"
+                    className="rounded-lg border border-[var(--border)] bg-[var(--bg-card)] px-3 py-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
                   >
                     Remove image
                   </button>
@@ -445,15 +616,15 @@ export function MenuManager() {
             onChange={(e) => setItemForm({ ...itemForm, description: e.target.value })}
             placeholder="Description"
             rows={2}
-            className="sm:col-span-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none focus:border-[#c6a15b]"
+            className="input-theme sm:col-span-2 rounded-xl px-3 py-2 text-sm"
           />
           <div className="sm:col-span-2 flex gap-2">
             <button
               type="submit"
-              disabled={uploading}
-              className="rounded-xl bg-[#c6a15b] px-4 py-2 text-sm font-semibold text-[#000000] disabled:opacity-50"
+              disabled={uploading || saving}
+              className="btn-primary"
             >
-              {editingItem ? "Save changes" : "Create item"}
+              {saving ? "Saving…" : editingItem ? "Save changes" : "Create item"}
             </button>
             {editingItem && (
               <button
@@ -462,7 +633,7 @@ export function MenuManager() {
                   setEditingItem(null);
                   setItemForm((f) => ({ ...emptyItem, categoryId: f.categoryId }));
                 }}
-                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-[#f2ede3]"
+                className="btn-secondary"
               >
                 Cancel
               </button>
@@ -476,11 +647,13 @@ export function MenuManager() {
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-[var(--text-muted)]">
           All menu items
         </h2>
-        {categories.flatMap((cat) => cat.items).length === 0 && (
-          <p className="text-sm text-[var(--text-dim)]">No items yet.</p>
-        )}
-        {categories.flatMap((cat) =>
-          cat.items.map((item) => (
+        {allItems.length === 0 ? (
+          <EmptyBlock
+            title="No menu items yet"
+            hint="Add your first product using the form above. It will appear on the customer menu automatically."
+          />
+        ) : (
+          allItems.map((item) => (
             <div
               key={item.id}
               className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-[var(--bg-card)] px-4 py-3 transition-all duration-200 ${
@@ -518,22 +691,23 @@ export function MenuManager() {
               <div className="flex flex-wrap gap-2 text-xs">
                 <button
                   type="button"
+                  disabled={togglingId !== null}
                   onClick={() => toggleAvailable(item)}
-                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-soft)] px-2.5 py-1.5 hover:bg-[var(--bg-elevated)]"
+                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-soft)] px-2.5 py-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text)] disabled:opacity-50"
                 >
-                  {item.available ? "Disable" : "Enable"}
+                  {togglingId === item.id ? "…" : item.available ? "Disable" : "Enable"}
                 </button>
                 <button
                   type="button"
                   onClick={() => startEdit(item)}
-                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-soft)] px-2.5 py-1.5 hover:bg-[var(--bg-elevated)]"
+                  className="rounded-lg border border-[var(--border)] bg-[var(--bg-soft)] px-2.5 py-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text)]"
                 >
                   Edit
                 </button>
                 <button
                   type="button"
                   onClick={() => setItemToDelete(item)}
-                  className="rounded-lg bg-red-500/10 px-2.5 py-1.5 text-red-300 ring-1 ring-red-500/20 hover:bg-red-500/20"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/[0.06] px-2.5 py-1.5 text-[var(--danger)] transition hover:bg-[var(--danger)]/[0.12]"
                 >
                   Delete
                 </button>

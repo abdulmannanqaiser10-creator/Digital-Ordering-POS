@@ -1,0 +1,20 @@
+# Keep local secrets out of the deployment archive (production env lives in Vercel project settings)
+.env
+.env.*
+!.env.example
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# Build artifacts / dependencies (Vercel installs & builds remotely)
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+.vercel-tmp
+
+# Non-web folders that must not ship
+desktop
+image.png

@@ -26,6 +26,30 @@ npm run db:push     # sync schema
 npm run db:seed     # demo restaurant, admin user, tables, menu
 ```
 
+## Rewards & Loyalty
+
+The dashboard uses the existing `RewardAccount` and `RewardTransaction`
+tables for member balances and the auditable points ledger. It adds nullable
+customer links to existing accounts and keeps historical ledger rows in place.
+Program settings, reward definitions, and offers use additive tables. This
+repository synchronizes its schema with `prisma db push` and does not maintain
+a Prisma migration history. Review the schema diff and back up the database
+before running `npm run db:push` from `frontend/`; do not use `db:reset` on a
+database containing customer or order data.
+
+Points are earned on future transitions to `COMPLETED` for orders linked to a
+known customer with a phone number; guest and `REPORTED` orders do not earn
+points. Refunds on a completed order reverse the available points from that
+order once. If some earned points have already been spent, the balance is not
+allowed to become negative and the ledger records the partial reversal.
+Pre-existing accounts are linked to customers only when their restaurant-scoped
+phone number matches uniquely after punctuation is removed; unmatched or
+ambiguous accounts remain intact and unlinked. Tiers use the current ledger
+balance and points do not expire
+in this implementation. Dashboard totals are all-time unless a leaderboard
+period is selected. Birthday offers are not automated, and offer eligibility is
+stored as staff-facing text rather than automatically enforced.
+
 ## Admin login
 
 | Email              | Password      |

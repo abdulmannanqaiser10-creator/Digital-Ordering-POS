@@ -2,13 +2,21 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/orders";
 import { requireStaff } from "@/lib/session";
-import { nextStatus, ORDER_STATUSES } from "@/lib/utils";
+import { nextStatus, ORDER_STATUSES, statusLabel } from "@/lib/utils";
+import { awardLoyaltyPoints, reverseOrderLoyaltyPoints } from "@/lib/loyalty";
 
 class InsufficientStockError extends Error {
   constructor(itemName: string) {
     super(`Insufficient stock for ${itemName}`);
     this.name = "InsufficientStockError";
   }
+}
+
+class AmbiguousCustomerPhoneError extends Error {}
+
+/** A stored reward discount survives item edits — re-deriving it from items alone would restore the full price. */
+function totalAfterDiscount(items: { subtotal: number }[], discountTotal: number) {
+  return Math.max(0, items.reduce((sum, item) => sum + item.subtotal, 0) - discountTotal);
 }
 
 /**
@@ -29,6 +37,24 @@ export async function POST(request: Request) {
     if (!walkingCustomer) {
       return NextResponse.json(
         { error: "Only walking-customer order creation is supported here" },
+        { status: 400 }
+      );
+    }
+
+    if (
+      (body.customerName != null && typeof body.customerName !== "string") ||
+      (body.customerPhone != null && typeof body.customerPhone !== "string")
+    ) {
+      return NextResponse.json({ error: "Customer name and phone must be text." }, { status: 400 });
+    }
+    const customerName = typeof body.customerName === "string" ? body.customerName.trim() : "";
+    const customerPhone = typeof body.customerPhone === "string" ? body.customerPhone.trim() : "";
+    if (customerName.length > 100 || customerPhone.length > 32) {
+      return NextResponse.json({ error: "Customer name or phone is too long." }, { status: 400 });
+    }
+    if (customerPhone && !customerName) {
+      return NextResponse.json(
+        { error: "Enter the customer's name to link this order to a phone number." },
         { status: 400 }
       );
     }
@@ -87,7 +113,21 @@ export async function POST(request: Request) {
         subtotal,
       };
     });
-    const total = orderItems.reduce((sum, i) => sum + i.subtotal, 0);
+    const grossTotal = orderItems.reduce((sum, i) => sum + i.subtotal, 0);
+    const discountTotal = Math.min(
+      Math.max(0, Math.round(Number(body.discountTotal) || 0)),
+      grossTotal
+    );
+    const rewardPoints =
+      body.rewardPoints == null ? null : Math.max(0, Math.floor(Number(body.rewardPoints) || 0));
+    const rewardName =
+      typeof body.rewardName === "string" && body.rewardName.trim()
+        ? body.rewardName.trim().slice(0, 120)
+        : null;
+    if (body.discountTotal != null && !Number.isFinite(Number(body.discountTotal))) {
+      return NextResponse.json({ error: "Discount must be a number." }, { status: 400 });
+    }
+    const total = Math.max(0, grossTotal - discountTotal);
 
     const table = await prisma.table.findFirst({
       where: { restaurantId: restaurant.id },
@@ -132,15 +172,37 @@ export async function POST(request: Request) {
               if (updated.count !== 1) throw new InsufficientStockError(menuItem.name);
             }
 
+            let customer: { id: string; name: string } | null = null;
+            if (customerPhone) {
+              const customers = await tx.customer.findMany({
+                where: { restaurantId: restaurant.id, phone: customerPhone },
+                select: { id: true, name: true },
+                orderBy: { createdAt: "asc" },
+                take: 2,
+              });
+              if (customers.length > 1) throw new AmbiguousCustomerPhoneError();
+              customer = customers[0] ?? null;
+              if (!customer) {
+                customer = await tx.customer.create({
+                  data: { restaurantId: restaurant.id, name: customerName, phone: customerPhone },
+                  select: { id: true, name: true },
+                });
+              }
+            }
+
             return tx.order.create({
               data: {
                 restaurantId: restaurant.id,
                 tableId: table.id,
                 orderNumber,
-                customerName: "Walking Customer",
+                customerId: customer?.id ?? null,
+                customerName: customer?.name ?? (customerName || "Walking Customer"),
                 orderType: "TAKE_AWAY",
                 status: saveToReports ? "REPORTED" : "NEW",
                 total,
+                discountTotal,
+                rewardPoints,
+                rewardName,
                 items: {
                   create: orderItems,
                 },
@@ -179,6 +241,12 @@ export async function POST(request: Request) {
     if (error instanceof InsufficientStockError) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
+    if (error instanceof AmbiguousCustomerPhoneError) {
+      return NextResponse.json(
+        { error: "More than one customer has this phone number. Update the customer records before linking this order." },
+        { status: 409 }
+      );
+    }
     console.error("Create walking order error:", error);
     return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
   }
@@ -204,14 +272,27 @@ export async function GET(request: Request) {
       ...(since ? { updatedAt: { gt: new Date(since) } } : {}),
     },
     include: {
-      items: true,
+      items: {
+        include: {
+          menuItem: { select: { imageUrl: true } },
+        },
+      },
       table: true,
     },
     orderBy: { createdAt: "desc" },
     take: 100,
   });
 
-  return NextResponse.json({ orders, serverTime: new Date().toISOString() });
+  return NextResponse.json({
+    orders: orders.map((order) => ({
+      ...order,
+      items: order.items.map(({ menuItem, ...item }) => ({
+        ...item,
+        imageUrl: menuItem?.imageUrl ?? null,
+      })),
+    })),
+    serverTime: new Date().toISOString(),
+  });
 }
 
 /** Update order status / customer fields / add or remove items */
@@ -290,7 +371,7 @@ export async function PATCH(request: Request) {
 
       // Recalculate total
       const items = await prisma.orderItem.findMany({ where: { orderId: order.id } });
-      const total = items.reduce((sum, i) => sum + i.subtotal, 0);
+      const total = totalAfterDiscount(items, order.discountTotal);
       const updatedOrder = await prisma.order.update({
         where: { id: order.id },
         data: { total },
@@ -308,7 +389,7 @@ export async function PATCH(request: Request) {
       await prisma.orderItem.delete({ where: { id: removeItemId } });
 
       const items = await prisma.orderItem.findMany({ where: { orderId: order.id } });
-      const total = items.reduce((sum, i) => sum + i.subtotal, 0);
+      const total = totalAfterDiscount(items, order.discountTotal);
       const updatedOrder = await prisma.order.update({
         where: { id: order.id },
         data: { total },
@@ -330,7 +411,7 @@ export async function PATCH(request: Request) {
       });
 
       const items = await prisma.orderItem.findMany({ where: { orderId: order.id } });
-      const total = items.reduce((sum, i) => sum + i.subtotal, 0);
+      const total = totalAfterDiscount(items, order.discountTotal);
       const updatedOrder = await prisma.order.update({
         where: { id: order.id },
         data: { total },
@@ -346,7 +427,10 @@ export async function PATCH(request: Request) {
     if (advance && !status) {
       const next = nextStatus(order.status);
       if (!next) {
-        return NextResponse.json({ error: "Order already completed" }, { status: 400 });
+        return NextResponse.json(
+          { error: `Order is already ${statusLabel(order.status).toLowerCase()}` },
+          { status: 400 }
+        );
       }
       newStatus = next;
     }
@@ -367,11 +451,42 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
     }
 
-    const updated = await prisma.order.update({
-      where: { id: order.id },
-      data,
-      include: { items: true, table: true },
+    const updated = await prisma.$transaction(async (tx) => {
+      let nextOrder;
+      if (advance && newStatus) {
+        const result = await tx.order.updateMany({
+          where: {
+            id: order.id,
+            restaurantId: session.user.restaurantId,
+            status: order.status,
+          },
+          data,
+        });
+        if (result.count !== 1) return null;
+        nextOrder = await tx.order.findFirst({
+          where: { id: order.id, restaurantId: session.user.restaurantId },
+          include: { items: true, table: true },
+        });
+        if (!nextOrder) return null;
+      } else {
+        nextOrder = await tx.order.update({
+          where: { id: order.id },
+          data,
+          include: { items: true, table: true },
+        });
+      }
+      if (newStatus === "COMPLETED" && order.status !== "COMPLETED") {
+        await awardLoyaltyPoints(tx, nextOrder);
+      }
+      return nextOrder;
     });
+
+    if (!updated) {
+      return NextResponse.json(
+        { error: "This order was already updated. Refresh and try again." },
+        { status: 409 }
+      );
+    }
 
     return NextResponse.json({ order: updated });
   } catch (error) {
@@ -404,6 +519,11 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
-  await prisma.order.delete({ where: { id: order.id } });
+  await prisma.$transaction(async (tx) => {
+    if (order.status === "COMPLETED") {
+      await reverseOrderLoyaltyPoints(tx, order, "cancellation");
+    }
+    await tx.order.delete({ where: { id: order.id } });
+  });
   return NextResponse.json({ ok: true });
 }

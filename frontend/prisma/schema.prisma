@@ -23,9 +23,10 @@ model Restaurant {
   address       String?
   googleMapsUrl String?
   openingHours  String? // JSON string, e.g. {"mon":"9-22","tue":"9-22"}
-  socialLinks   String? // JSON string, e.g. {"instagram":"...","facebook":"..."}
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  socialLinks    String? // JSON string, e.g. {"instagram":"...","facebook":"..."}
+  reportsPinHash String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   users         User[]
   tables        Table[]
@@ -35,6 +36,11 @@ model Restaurant {
   customers     Customer[]
   payments      Payment[]
   tableRequests TableRequest[]
+  expenses      Expense[]
+  loyaltyProgram LoyaltyProgram?
+  loyaltyRewards LoyaltyReward[]
+  loyaltyOffers LoyaltyOffer[]
+  rewardAccounts RewardAccount[]
 }
 
 model Customer {
@@ -49,6 +55,7 @@ model Customer {
   updatedAt    DateTime   @updatedAt
 
   orders Order[]
+  loyaltyAccounts RewardAccount[]
 
   @@index([restaurantId])
   @@index([restaurantId, email])
@@ -83,6 +90,8 @@ model User {
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
+
+  pointsTransactions RewardTransaction[]
 }
 
 model Table {
@@ -146,6 +155,8 @@ model MenuItem {
   popular      Boolean      @default(false)
   todaySpecial Boolean      @default(false)
   options      String? // JSON: { variants: [{name,priceAdj}], addOns: [{name,price}] }
+  // Unit cost for COGS / profit reports (null = cost unknown)
+  costPrice         Float?
   // Stock tracking (null = not tracked in inventory)
   stockQty          Int?
   lowStockThreshold Int        @default(5)
@@ -174,16 +185,80 @@ model Order {
   // NEW | ACCEPTED | PREPARING | READY | COMPLETED
   status          String     @default("NEW")
   total           Float
+  /// Rupee discount applied to this order (rewards or manual). Tax is charged on subtotal - discountTotal.
+  discountTotal   Float      @default(0)
+  /// Loyalty points spent to earn discountTotal (null when no reward was redeemed).
+  rewardPoints    Int?
+  /// Snapshot of the redeemed reward name, so bills stay accurate if the catalog changes later.
+  rewardName      String?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
   items    OrderItem[]
   payments Payment[]
+  rewardTransactions RewardTransaction[]
 
   @@unique([restaurantId, orderNumber])
   @@index([restaurantId, status])
   @@index([restaurantId, createdAt])
   @@index([restaurantId, sessionId])
+}
+
+model Expense {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category     String
+  amount       Float
+  note         String?
+  incurredAt   DateTime   @default(now())
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @default(now()) @updatedAt
+
+  @@index([restaurantId, incurredAt])
+}
+
+model LoyaltyProgram {
+  id                    String     @id @default(cuid())
+  restaurantId          String     @unique
+  restaurant            Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name                  String     @default("4AM Rewards")
+  description           String     @default("Earn points on every completed purchase.")
+  pointsPerCurrency     Int        @default(1)
+  silverTierPoints      Int        @default(1000)
+  goldTierPoints        Int        @default(5000)
+  redemptionDescription String     @default("Rewards are redeemed using the points shown on each reward.")
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+}
+
+model LoyaltyReward {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  pointsCost   Int
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([restaurantId, active])
+}
+
+model LoyaltyOffer {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  description  String?
+  startsAt     DateTime?
+  endsAt       DateTime?
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([restaurantId, active, startsAt, endsAt])
 }
 
 model OrderItem {
@@ -198,4 +273,44 @@ model OrderItem {
   unitPrice  Float
   subtotal   Float
   selectedOptions String? // JSON: { variant, addOns: [{name,price}], specialInstructions }
+}
+
+model RewardAccount {
+  id           String               @id
+  restaurantId String
+  phone        String
+  customerId   String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  active       Boolean              @default(true)
+  restaurant   Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  customer     Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  transactions RewardTransaction[]
+
+  @@unique([restaurantId, phone])
+  @@index([restaurantId])
+  @@index([customerId])
+}
+
+model RewardTransaction {
+  id             String         @id
+  accountId      String
+  restaurantId   String
+  orderId        String?
+  type           String
+  points         Int
+  label          String
+  rewardKey      String?
+  tableNumber    Int?
+  idempotencyKey String?        @unique
+  staffId        String?
+  createdAt      DateTime       @default(now())
+  account        RewardAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  order          Order?         @relation(fields: [orderId], references: [id])
+  staff          User?          @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@unique([orderId, type])
+  @@index([accountId, createdAt])
+  @@index([restaurantId])
+  @@index([restaurantId, createdAt])
 }

@@ -15,6 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Gift,
   type LucideIcon,
 } from "lucide-react";
 
@@ -25,6 +26,7 @@ export type NavKey =
   | "walking-customer"
   | "categories"
   | "customers"
+  | "rewards"
   | "staff"
   | "reports"
   | "inventory"
@@ -47,6 +49,7 @@ const nav: { href: string; label: string; icon: LucideIcon; key: string }[] = [
   { href: "/dashboard/menu", label: "Menu", icon: UtensilsCrossed, key: "menu" },
   { href: "/dashboard/categories", label: "Categories", icon: Tags, key: "categories" },
   { href: "/dashboard/customers", label: "Customers", icon: Users, key: "customers" },
+  { href: "/dashboard/rewards", label: "Rewards & Loyalty", icon: Gift, key: "rewards" },
   { href: "/dashboard/reports", label: "Reports", icon: BarChart3, key: "reports" },
   { href: "/dashboard/inventory", label: "Inventory", icon: Package, key: "inventory" },
   { href: "/dashboard/profile", label: "Settings", icon: Settings, key: "profile" },
@@ -68,6 +71,13 @@ export function DashboardSidebar({
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty(
+      "--dashboard-sidebar-width",
+      collapsed ? "72px" : "240px"
+    );
+  }, [collapsed]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -95,9 +105,11 @@ export function DashboardSidebar({
 
   return (
     <aside
-      className={`hidden shrink-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] lg:flex ${
+      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] lg:flex ${
         ready ? "transition-[width] duration-200 ease-out" : ""
       } ${collapsed ? "w-[72px]" : "w-[240px]"}`}
+      data-collapsed={collapsed}
+      aria-label="Main navigation"
     >
       <div
         className={`flex items-center border-b border-[var(--border)] py-4 ${
@@ -120,7 +132,7 @@ export function DashboardSidebar({
               {restaurantName}
             </p>
             <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-dim)]">
-              Kitchen Dashboard
+              Premium café POS
             </p>
           </div>
         )}
@@ -153,11 +165,13 @@ export function DashboardSidebar({
               key={item.key}
               href={item.href}
               title={collapsed ? item.label : undefined}
+              aria-label={item.label}
+              aria-current={isActive ? "page" : undefined}
               className={`relative flex items-center rounded-lg text-sm transition ${
                 collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
               } ${
                 isActive
-                  ? "bg-gradient-to-r from-[var(--gold)]/25 to-transparent text-[var(--gold-bright)]"
+                  ? "bg-[var(--gold)]/15 font-semibold text-[var(--gold-dim)]"
                   : "text-[var(--text-muted)] hover:bg-[var(--bg-soft)] hover:text-[var(--text)]"
               }`}
             >
@@ -178,6 +192,7 @@ export function DashboardMobileNav({ active }: { active: NavKey }) {
         <Link
           key={item.key}
           href={item.href}
+          aria-current={isNavActive(active, item.key) ? "page" : undefined}
           className={`shrink-0 rounded-lg px-3 py-1.5 text-xs ${
             isNavActive(active, item.key)
               ? "bg-[var(--gold)]/20 text-[var(--gold-bright)]"

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/session";
+import { reverseOrderLoyaltyPoints } from "@/lib/loyalty";
 
 const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "MOBILE_WALLET", "OTHER"] as const;
 const PAYMENT_STATUSES = ["PENDING", "PAID", "REFUNDED", "FAILED"] as const;
@@ -66,28 +67,34 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid data", details: parsed.error.flatten() }, { status: 400 });
   }
 
-  if (parsed.data.orderId) {
-    const order = await prisma.order.findFirst({
+  const linkedOrder = parsed.data.orderId
+    ? await prisma.order.findFirst({
       where: { id: parsed.data.orderId, restaurantId: session.user.restaurantId },
-    });
-    if (!order) {
-      return NextResponse.json({ error: "Order not found" }, { status: 404 });
-    }
+      })
+    : null;
+  if (parsed.data.orderId && !linkedOrder) {
+    return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
-  const payment = await prisma.payment.create({
-    data: {
-      restaurantId: session.user.restaurantId,
-      orderId: parsed.data.orderId || null,
-      amount: parsed.data.amount,
-      method: parsed.data.method,
-      status: parsed.data.status,
-      reference: parsed.data.reference || null,
-      note: parsed.data.note || null,
-    },
-    include: {
-      order: { select: { id: true, orderNumber: true, customerName: true, total: true } },
-    },
+  const payment = await prisma.$transaction(async (tx) => {
+    const created = await tx.payment.create({
+      data: {
+        restaurantId: session.user.restaurantId,
+        orderId: parsed.data.orderId || null,
+        amount: parsed.data.amount,
+        method: parsed.data.method,
+        status: parsed.data.status,
+        reference: parsed.data.reference || null,
+        note: parsed.data.note || null,
+      },
+      include: {
+        order: { select: { id: true, orderNumber: true, customerName: true, total: true } },
+      },
+    });
+    if (parsed.data.status === "REFUNDED" && linkedOrder?.status === "COMPLETED") {
+      await reverseOrderLoyaltyPoints(tx, linkedOrder);
+    }
+    return created;
   });
 
   return NextResponse.json({ payment }, { status: 201 });
@@ -107,28 +114,40 @@ export async function PATCH(request: Request) {
 
   const existing = await prisma.payment.findFirst({
     where: { id, restaurantId: session.user.restaurantId },
+    include: { order: true },
   });
   if (!existing) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const payment = await prisma.payment.update({
-    where: { id },
-    data: {
-      ...(rest.method !== undefined ? { method: String(rest.method) } : {}),
-      ...(rest.status !== undefined ? { status: String(rest.status).toUpperCase() } : {}),
-      ...(rest.reference !== undefined
-        ? { reference: rest.reference ? String(rest.reference) : null }
-        : {}),
-      ...(rest.note !== undefined ? { note: rest.note ? String(rest.note) : null } : {}),
-      ...(rest.amount !== undefined ? { amount: Number(rest.amount) } : {}),
-      ...(rest.orderId !== undefined
-        ? { orderId: rest.orderId ? String(rest.orderId) : null }
-        : {}),
-    },
-    include: {
-      order: { select: { id: true, orderNumber: true, customerName: true, total: true } },
-    },
+  const nextStatus = rest.status !== undefined ? String(rest.status).toUpperCase() : existing.status;
+  const payment = await prisma.$transaction(async (tx) => {
+    const updated = await tx.payment.update({
+      where: { id },
+      data: {
+        ...(rest.method !== undefined ? { method: String(rest.method) } : {}),
+        ...(rest.status !== undefined ? { status: nextStatus } : {}),
+        ...(rest.reference !== undefined
+          ? { reference: rest.reference ? String(rest.reference) : null }
+          : {}),
+        ...(rest.note !== undefined ? { note: rest.note ? String(rest.note) : null } : {}),
+        ...(rest.amount !== undefined ? { amount: Number(rest.amount) } : {}),
+        ...(rest.orderId !== undefined
+          ? { orderId: rest.orderId ? String(rest.orderId) : null }
+          : {}),
+      },
+      include: {
+        order: { select: { id: true, orderNumber: true, customerName: true, total: true } },
+      },
+    });
+    if (
+      nextStatus === "REFUNDED" &&
+      existing.status !== "REFUNDED" &&
+      existing.order?.status === "COMPLETED"
+    ) {
+      await reverseOrderLoyaltyPoints(tx, existing.order);
+    }
+    return updated;
   });
 
   return NextResponse.json({ payment });

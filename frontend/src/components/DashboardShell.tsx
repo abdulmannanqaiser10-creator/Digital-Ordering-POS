@@ -1,6 +1,7 @@
 import { auth, signOut } from "@/lib/auth";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import Image from "next/image";
 import { TableRequestsPanel } from "@/components/TableRequestsPanel";
+import { OrderNotifications } from "@/components/OrderNotifications";
 import {
   DashboardMobileNav,
   DashboardSidebar,
@@ -12,20 +13,14 @@ export type { NavKey };
 export async function DashboardShell({
   children,
   active,
-  newOrderCount = 0,
-  preparingCount = 0,
 }: {
   children: React.ReactNode;
   active: NavKey;
-  newOrderCount?: number;
-  preparingCount?: number;
 }) {
   const session = await auth();
   const userName = session?.user.name || "Admin";
   const roleLabel = session?.user.role === "ADMIN" ? "Administrator" : "Staff";
   const restaurantName = session?.user.restaurantName || "4AM";
-  void newOrderCount;
-  void preparingCount;
 
   const navbarControls = (
     <div className="flex items-center gap-2 sm:gap-3">
@@ -38,7 +33,7 @@ export async function DashboardShell({
           <p className="truncate text-[10px] text-[var(--text-dim)]">{roleLabel}</p>
         </div>
       </div>
-      <ThemeToggle className="shrink-0" />
+      <OrderNotifications />
       <TableRequestsPanel className="shrink-0" />
       <form
         action={async () => {
@@ -57,29 +52,30 @@ export async function DashboardShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg)] text-[var(--text)]">
+    <div className="dashboard-shell min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <DashboardSidebar active={active} restaurantName={restaurantName} />
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-elevated)]/95 px-4 py-2.5 backdrop-blur supports-[backdrop-filter]:bg-[var(--bg-elevated)]/80">
-          <div className="flex min-w-0 items-center gap-2 lg:invisible lg:w-0 lg:overflow-hidden">
-            <img
-              src="/logo.png"
-              alt="4AM"
-              width={32}
-              height={32}
-              className="h-8 w-8 shrink-0 rounded-lg border border-[var(--gold)]/40 object-cover"
-            />
-            <span className="truncate font-display text-sm text-[var(--gold-bright)]">
-              {restaurantName}
-            </span>
-          </div>
-          {navbarControls}
-        </header>
+      <div className="dashboard-content flex min-w-0 flex-col">
+        <div className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--bg-elevated)]/95 backdrop-blur supports-[backdrop-filter]:bg-[var(--bg-elevated)]/80">
+          <header className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <div className="flex min-w-0 items-center gap-2 lg:invisible lg:w-0 lg:overflow-hidden">
+              <Image
+                src="/logo.png"
+                alt="4AM"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 rounded-lg border border-[var(--gold)]/40 object-cover"
+              />
+              <span className="truncate font-display text-sm text-[var(--gold-bright)]">
+                {restaurantName}
+              </span>
+            </div>
+            {navbarControls}
+          </header>
+          <DashboardMobileNav active={active} />
+        </div>
 
-        <DashboardMobileNav active={active} />
-
-        <main className="flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
+        <main className="dashboard-main min-w-0 flex-1 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   );

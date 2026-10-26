@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/session";
+import { isReportedOrder } from "@/lib/utils";
 
 export async function GET(
   request: Request,
@@ -30,7 +31,7 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const completedOrders = customer.orders.filter((o) => o.status === "COMPLETED");
+  const completedOrders = customer.orders.filter((o) => isReportedOrder(o.status));
   const totalSpent = completedOrders.reduce((sum, o) => sum + o.total, 0);
   const avgOrderValue = completedOrders.length > 0 ? totalSpent / completedOrders.length : 0;
   const lastOrderAt = customer.orders.length > 0 ? customer.orders[0].createdAt : null;

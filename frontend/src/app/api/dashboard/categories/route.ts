@@ -35,6 +35,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid data" }, { status: 400 });
   }
 
+  const duplicate = await prisma.menuCategory.findFirst({
+    where: {
+      restaurantId: session.user.restaurantId,
+      name: { equals: parsed.data.name, mode: "insensitive" },
+    },
+  });
+  if (duplicate) {
+    return NextResponse.json({ error: "A category with this name already exists." }, { status: 409 });
+  }
+
   const maxSort = await prisma.menuCategory.aggregate({
     where: { restaurantId: session.user.restaurantId },
     _max: { sortOrder: true },

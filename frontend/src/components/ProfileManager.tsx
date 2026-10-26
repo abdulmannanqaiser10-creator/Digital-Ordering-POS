@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "@/components/ToastProvider";
+import { ErrorBlock, LoadingBlock } from "@/components/StateBlocks";
+import { ApiError, apiJson } from "@/lib/api";
 import {
   getReceiptPaperWidth,
   setReceiptPaperWidth,
@@ -24,37 +26,72 @@ type Profile = {
 export function ProfileManager() {
   const [form, setForm] = useState<Profile | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [paperMm, setPaperMm] = useState<ReceiptPaperWidth>(58);
 
-  useEffect(() => {
-    setPaperMm(getReceiptPaperWidth());
-    fetch("/api/dashboard/profile")
-      .then((r) => r.json())
-      .then((data) => setForm(data.restaurant));
+  const load = useCallback(async () => {
+    try {
+      const data = await apiJson<{ restaurant?: Profile }>("/api/dashboard/profile");
+      if (!data.restaurant) {
+        throw new ApiError("This account is not linked to a restaurant profile yet.", 404);
+      }
+      setForm(data.restaurant);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load settings.");
+    } finally {
+      setLoading(false);
+      setRetrying(false);
+    }
   }, []);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setPaperMm(getReceiptPaperWidth());
+      load();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [load]);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!form) return;
+    if (!form || saving) return;
+    if (!form.name.trim()) {
+      toast.error("Business name is required.");
+      return;
+    }
     setSaving(true);
     setReceiptPaperWidth(paperMm);
-    const res = await fetch("/api/dashboard/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(form),
-    });
-    setSaving(false);
-    if (res.ok) {
-      const data = await res.json();
+    try {
+      const data = await apiJson<{ restaurant: Profile }>("/api/dashboard/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...form, name: form.name.trim() }),
+      });
       setForm(data.restaurant);
       toast.success("Settings saved. New prints will use these details.");
-    } else {
-      toast.error("Could not save settings.");
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not save settings.");
+    } finally {
+      setSaving(false);
     }
   }
 
+  if (loading) return <LoadingBlock label="Loading settings…" />;
+
   if (!form) {
-    return <p className="text-sm text-[var(--text-muted)]">Loading settings…</p>;
+    return (
+      <ErrorBlock
+        message={error ?? "Settings are unavailable for this account."}
+        onRetry={() => {
+          setRetrying(true);
+          load();
+        }}
+        retrying={retrying}
+      />
+    );
   }
 
   function field(
@@ -112,7 +149,9 @@ export function ProfileManager() {
               Thermal paper width
             </span>
             <p className="mb-2 text-xs text-[var(--text-muted)]">
-              Match your printer roll. Wrong size can clip the slip.
+              Match your roll (this shop’s printer is usually 80mm). In the print
+              dialog use Scale 100%, Margins None. If text is still light, raise
+              Darkness/Density in the Windows printer preferences.
             </p>
             <div className="flex gap-2">
               {([58, 80] as const).map((w) => (

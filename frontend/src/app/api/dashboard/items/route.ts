@@ -7,6 +7,7 @@ const itemSchema = z.object({
   name: z.string().trim().min(1).max(120),
   description: z.string().trim().max(500).optional().nullable(),
   price: z.number().positive(),
+  costPrice: z.number().nonnegative().optional().nullable(),
   imageUrl: z.string().optional().nullable(),
   categoryId: z.string().min(1),
   available: z.boolean().optional(),
@@ -40,6 +41,7 @@ export async function POST(request: Request) {
       name: parsed.data.name,
       description: parsed.data.description || null,
       price: parsed.data.price,
+      costPrice: parsed.data.costPrice ?? null,
       imageUrl,
       available: parsed.data.available ?? true,
     },
@@ -88,6 +90,12 @@ export async function PATCH(request: Request) {
         ? { description: rest.description ? String(rest.description) : null }
         : {}),
       ...(rest.price !== undefined ? { price: Number(rest.price) } : {}),
+      ...(rest.costPrice !== undefined
+        ? {
+            costPrice:
+              rest.costPrice === null || rest.costPrice === "" ? null : Number(rest.costPrice),
+          }
+        : {}),
       ...(rest.imageUrl !== undefined
         ? { imageUrl: rest.imageUrl ? String(rest.imageUrl).trim() : null }
         : {}),

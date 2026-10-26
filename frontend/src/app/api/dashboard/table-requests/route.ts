@@ -12,20 +12,30 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status");
-  const since = searchParams.get("since");
+  const sinceParam = searchParams.get("since");
+  const since = sinceParam ? new Date(sinceParam) : null;
+  if (since && Number.isNaN(since.getTime())) {
+    return NextResponse.json({ error: "The 'since' timestamp is not a valid date." }, { status: 400 });
+  }
 
-  const requests = await prisma.tableRequest.findMany({
-    where: {
-      restaurantId: session.user.restaurantId,
-      ...(status === "PENDING" || status === "ACKNOWLEDGED" ? { status } : {}),
-      ...(since ? { createdAt: { gt: new Date(since) } } : {}),
-    },
-    include: {
-      table: { select: { tableNumber: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
+  let requests;
+  try {
+    requests = await prisma.tableRequest.findMany({
+      where: {
+        restaurantId: session.user.restaurantId,
+        ...(status === "PENDING" || status === "ACKNOWLEDGED" ? { status } : {}),
+        ...(since ? { createdAt: { gt: since } } : {}),
+      },
+      include: {
+        table: { select: { tableNumber: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
+  } catch (error) {
+    console.error("List table requests error:", error);
+    return NextResponse.json({ error: "The server could not read table requests right now." }, { status: 503 });
+  }
 
   return NextResponse.json({
     requests: requests.map((r) => ({
@@ -33,7 +43,7 @@ export async function GET(request: Request) {
       type: r.type,
       message: r.message,
       status: r.status,
-      tableNumber: r.table.tableNumber,
+      tableNumber: r.table?.tableNumber ?? null,
       createdAt: r.createdAt.toISOString(),
       updatedAt: r.updatedAt.toISOString(),
     })),
@@ -57,7 +67,10 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const parsed = patchSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Acknowledge needs the request id and status \"ACKNOWLEDGED\"." },
+        { status: 400 }
+      );
     }
 
     const existing = await prisma.tableRequest.findFirst({
@@ -83,7 +96,7 @@ export async function PATCH(request: Request) {
         type: updated.type,
         message: updated.message,
         status: updated.status,
-        tableNumber: updated.table.tableNumber,
+        tableNumber: updated.table?.tableNumber ?? null,
         createdAt: updated.createdAt.toISOString(),
         updatedAt: updated.updatedAt.toISOString(),
       },

@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell, ClipboardList, Phone, Check } from "lucide-react";
+import { Bell, ClipboardList, Phone, Check, WifiOff } from "lucide-react";
 import { toast } from "@/components/ToastProvider";
+import { ApiError, apiJson } from "@/lib/api";
 
 type TableRequest = {
   id: string;
@@ -11,6 +12,10 @@ type TableRequest = {
   status: string;
   tableNumber: number;
   createdAt: string;
+};
+
+type TableRequestsPayload = {
+  requests?: TableRequest[];
 };
 
 function requestToastMessage(r: TableRequest) {
@@ -31,6 +36,7 @@ export function TableRequestsPanel({ className = "" }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const [requests, setRequests] = useState<TableRequest[]>([]);
   const [ackingId, setAckingId] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const knownIds = useRef<Set<string>>(new Set());
   const primed = useRef(false);
   const [hasNew, setHasNew] = useState(false);
@@ -40,13 +46,12 @@ export function TableRequestsPanel({ className = "" }: { className?: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/dashboard/table-requests?status=PENDING", {
+      const data = await apiJson<TableRequestsPayload>("/api/dashboard/table-requests?status=PENDING", {
         cache: "no-store",
       });
-      if (!res.ok) return;
-      const data = await res.json();
       const items: TableRequest[] = data.requests ?? [];
       setRequests(items);
+      setOffline(false);
 
       // First poll: remember existing requests without toasting.
       if (!primed.current) {
@@ -65,7 +70,9 @@ export function TableRequestsPanel({ className = "" }: { className?: string }) {
         }
       }
     } catch {
-      // ignore transient errors
+      // Transient failure: keep the last good list on screen, flag the connection
+      // subtly, and never toast here (the poll runs every few seconds).
+      setOffline(true);
     }
   }, []);
 
@@ -91,16 +98,17 @@ export function TableRequestsPanel({ className = "" }: { className?: string }) {
   }, [open]);
 
   async function acknowledge(id: string) {
+    if (ackingId) return;
     setAckingId(id);
     try {
-      const res = await fetch("/api/dashboard/table-requests", {
+      await apiJson("/api/dashboard/table-requests", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status: "ACKNOWLEDGED" }),
       });
-      if (res.ok) {
-        setRequests((prev) => prev.filter((r) => r.id !== id));
-      }
+      setRequests((prev) => prev.filter((r) => r.id !== id));
+    } catch (e) {
+      toast.error(e instanceof ApiError ? e.message : "Could not acknowledge the request.");
     } finally {
       setAckingId(null);
     }
@@ -139,6 +147,12 @@ export function TableRequestsPanel({ className = "" }: { className?: string }) {
               {pending.length}
             </span>
           </div>
+          {offline && (
+            <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[var(--orange)]/[0.08] px-3.5 py-2 text-[11px] text-[var(--orange)]">
+              <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              Connection lost — retrying…
+            </div>
+          )}
           <ul className="max-h-80 overflow-y-auto">
             {pending.length === 0 ? (
               <li className="px-4 py-8 text-center text-sm text-[var(--text-dim)]">

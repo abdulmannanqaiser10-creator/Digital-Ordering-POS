@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/session";
+import { isReportedOrder } from "@/lib/utils";
 
 const customerSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -77,7 +78,7 @@ export async function GET(request: Request) {
   ]);
 
   const rows = customers.map((c) => {
-    const completedOrders = c.orders.filter((o) => o.status === "COMPLETED");
+    const completedOrders = c.orders.filter((o) => isReportedOrder(o.status));
     const totalSpent = completedOrders.reduce((sum, o) => sum + o.total, 0);
     const orderCount = c._count.orders;
     const lastOrderAt = c.orders.length > 0 ? c.orders[0].createdAt : null;
@@ -206,7 +207,25 @@ export async function POST(request: Request) {
 
   const parsed = customerSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid data" }, { status: 400 });
+    return NextResponse.json({ error: "Invalid data. Name is required and email must be valid." }, { status: 400 });
+  }
+
+  if (parsed.data.phone || parsed.data.email) {
+    const duplicate = await prisma.customer.findFirst({
+      where: {
+        restaurantId: session.user.restaurantId,
+        OR: [
+          parsed.data.email ? { email: parsed.data.email } : undefined,
+          parsed.data.phone ? { phone: parsed.data.phone } : undefined,
+        ].filter(Boolean) as { email?: string; phone?: string }[],
+      },
+    });
+    if (duplicate) {
+      return NextResponse.json(
+        { error: "A customer with this phone or email already exists." },
+        { status: 409 }
+      );
+    }
   }
 
   const customer = await prisma.customer.create({

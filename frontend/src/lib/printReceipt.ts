@@ -12,6 +12,12 @@ export type ReceiptOrder = {
   customerName: string;
   orderType?: string;
   total: number;
+  /** Rupee discount already folded into `total` when the order was priced. */
+  discountTotal?: number;
+  /** Loyalty points spent to earn discountTotal. */
+  rewardPoints?: number | null;
+  /** Snapshot of the redeemed reward name. */
+  rewardName?: string | null;
   createdAt: string | Date;
   specialRequest?: string | null;
   table?: { tableNumber: number } | null;
@@ -38,12 +44,21 @@ export type BillingTotals = {
   taxableAmount: number;
   gstAmount: number;
   grandTotal: number;
+  /** Loyalty points spent, printed on the bill when a reward was redeemed. */
+  rewardPoints: number;
+  rewardName: string | null;
 };
 
 /** Subtotal → optional discount (Rs or %) → fixed 15% GST → grand total. */
 export function calcBillingTotals(
   subtotal: number,
-  options?: BillingOptions
+  options?: BillingOptions,
+  stored?: {
+    total?: number;
+    discountTotal?: number;
+    rewardPoints?: number | null;
+    rewardName?: string | null;
+  }
 ): BillingTotals {
   const safeSubtotal = Math.max(0, Number(subtotal) || 0);
   const discountPercent = Math.min(
@@ -53,13 +68,23 @@ export function calcBillingTotals(
   const fromPercent =
     discountPercent > 0 ? Math.round((safeSubtotal * discountPercent) / 100) : 0;
   const explicitAmount = Math.max(0, Number(options?.discountAmount) || 0);
-  const discountAmount = Math.min(
+  const manualDiscount = Math.min(
     explicitAmount > 0 ? explicitAmount : fromPercent,
     safeSubtotal
   );
+  // A reward already taken off the charged price is part of this bill's discount.
+  const storedDiscount = Math.min(
+    Math.max(0, Number(stored?.discountTotal) || 0),
+    safeSubtotal
+  );
+  const discountAmount = Math.min(storedDiscount + manualDiscount, safeSubtotal);
   const taxableAmount = Math.max(0, safeSubtotal - discountAmount);
-  const gstAmount = Math.round(taxableAmount * GST_RATE);
-  const grandTotal = taxableAmount + gstAmount;
+  const chargedTotal = Math.max(0, Math.round(Number(stored?.total) || 0));
+  // Once the guest has been charged, the bill must reproduce that charge —
+  // re-applying this module's GST rate on top would print a different total.
+  const gstAmount =
+    chargedTotal > 0 ? Math.max(0, chargedTotal - taxableAmount) : Math.round(taxableAmount * GST_RATE);
+  const grandTotal = chargedTotal > 0 ? chargedTotal : taxableAmount + gstAmount;
   return {
     subtotal: safeSubtotal,
     discountAmount,
@@ -67,6 +92,8 @@ export function calcBillingTotals(
     taxableAmount,
     gstAmount,
     grandTotal,
+    rewardPoints: Math.max(0, Math.round(Number(stored?.rewardPoints) || 0)),
+    rewardName: stored?.rewardName?.trim() || null,
   };
 }
 
@@ -109,76 +136,108 @@ function formatReceiptMoney(amount: number): string {
 }
 
 /**
- * 58mm: ~48mm content (safe printable zone on narrow rolls).
- * 80mm: ~72mm content (safe printable zone on wide rolls).
+ * Thermal printable widths are narrower than the roll label:
+ * 58mm roll → ~45–48mm safe zone
+ * 80mm roll → ~64–68mm safe zone (drivers often eat left/right margins)
+ * Keep content left-aligned so a driver left inset does not push prices off the right edge.
  */
 function receiptStyle(paperMm: ReceiptPaperWidth): string {
-  const contentMm = paperMm === 80 ? 72 : 48;
+  const contentMm = paperMm === 80 ? 64 : 46;
   const pageMm = paperMm;
-  const padX = paperMm === 80 ? "2.5mm" : "1mm";
-  const nameSize = paperMm === 80 ? "14px" : "12px";
-  const subSize = paperMm === 80 ? "9px" : "8px";
-  const itemSize = paperMm === 80 ? "10px" : "9px";
-  const totalsGrand = paperMm === 80 ? "13px" : "12px";
+  const padLeft = paperMm === 80 ? "1.5mm" : "1mm";
+  const padRight = paperMm === 80 ? "3.5mm" : "1.5mm";
+  const nameSize = paperMm === 80 ? "15px" : "13px";
+  const subSize = paperMm === 80 ? "10px" : "9px";
+  const itemSize = paperMm === 80 ? "11px" : "10px";
+  const totalsGrand = paperMm === 80 ? "14px" : "13px";
   const logoMm = paperMm === 80 ? "14mm" : "11mm";
-  const lxSize = paperMm === 80 ? "7.5px" : "6.5px";
+  const lxSize = paperMm === 80 ? "8px" : "7px";
 
   return `
-    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; color-adjust: exact; }
     html, body { margin: 0; padding: 0; background: #fff; }
     body {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-family: Arial, Helvetica, "Liberation Sans", sans-serif;
       color: #000;
-      font-size: 11px;
-      line-height: 1.3;
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.35;
       width: ${contentMm}mm;
       max-width: ${contentMm}mm;
-      margin: 0 auto;
+      margin: 0;
     }
-    .receipt { width: ${contentMm}mm; max-width: ${contentMm}mm; padding: 1.5mm ${padX} 2mm; }
+    .receipt {
+      width: ${contentMm}mm;
+      max-width: ${contentMm}mm;
+      padding: 1.5mm ${padRight} 2mm ${padLeft};
+      color: #000;
+    }
     .center { text-align: center; }
-    .logo { display: block; width: ${logoMm}; height: ${logoMm}; margin: 0 auto 1mm; object-fit: contain; }
-    .r-name { font-size: ${nameSize}; font-weight: 700; letter-spacing: 0.04em; margin: 0; text-align: center; overflow-wrap: anywhere; }
-    .r-sub { font-size: ${subSize}; letter-spacing: 0; margin: 0.4mm 0 0; text-align: center; overflow-wrap: anywhere; }
-    hr.dash { border: 0; border-top: 1px dashed #000; margin: 1.2mm 0; }
+    .logo {
+      display: block;
+      width: ${logoMm};
+      height: ${logoMm};
+      margin: 0 auto 1mm;
+      object-fit: contain;
+      /* Force a darker thermal imprint from soft / grey logos */
+      filter: grayscale(1) contrast(2.2) brightness(0.55);
+    }
+    .r-name { font-size: ${nameSize}; font-weight: 900; letter-spacing: 0.03em; margin: 0; text-align: center; overflow-wrap: anywhere; color: #000; }
+    .r-sub { font-size: ${subSize}; font-weight: 700; letter-spacing: 0; margin: 0.4mm 0 0; text-align: center; overflow-wrap: anywhere; color: #000; }
+    hr.dash { border: 0; border-top: 1.5px dashed #000; margin: 1.2mm 0; }
     table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-    .kv td { padding: 0.25mm 0; font-size: ${itemSize}; vertical-align: top; }
-    .kv td.k { width: 34%; color: #333; padding-right: 1mm; }
-    .kv td.v { width: 66%; text-align: right; font-weight: 600; overflow-wrap: anywhere; word-break: break-word; }
-    .items { font-size: ${itemSize}; }
-    .items th { font-size: 8px; text-transform: uppercase; letter-spacing: 0; padding: 0 0 0.6mm; border-bottom: 1px solid #000; text-align: left; }
-    .items td { padding: 0.5mm 0; vertical-align: top; }
-    .items .n { text-align: right; white-space: nowrap; padding-left: 1mm; font-variant-numeric: tabular-nums; }
-    .items .item { width: 52%; padding-right: 1mm; overflow-wrap: anywhere; word-break: break-word; }
+    .kv td { padding: 0.3mm 0; font-size: ${itemSize}; font-weight: 700; vertical-align: top; color: #000; }
+    .kv td.k { width: 32%; color: #000; padding-right: 1mm; font-weight: 700; }
+    .kv td.v { width: 68%; text-align: right; font-weight: 800; overflow-wrap: anywhere; word-break: break-word; color: #000; }
+    .items { font-size: ${itemSize}; color: #000; }
+    .items th { font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: 0; padding: 0 0 0.6mm; border-bottom: 1.5px solid #000; text-align: left; color: #000; }
+    .items td { padding: 0.55mm 0; vertical-align: top; font-weight: 700; color: #000; }
+    .items .n { text-align: right; white-space: nowrap; padding-left: 1mm; font-variant-numeric: tabular-nums; font-weight: 800; }
+    .items .item { width: 50%; padding-right: 1mm; overflow-wrap: anywhere; word-break: break-word; }
     .items .qty { width: 12%; }
-    .items .amt { width: 36%; }
-    .items .unit { display: block; font-size: 7.5px; font-weight: 500; color: #333; margin-top: 0.2mm; }
-    .totals { font-size: ${itemSize}; }
-    .totals td { padding: 0.35mm 0; }
-    .totals td.l { width: 48%; overflow-wrap: anywhere; }
-    .totals td.r { width: 52%; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .totals tr.grand td { font-size: ${totalsGrand}; padding-top: 0.8mm; border-top: 1px solid #000; }
-    .note { font-size: 8.5px; margin-top: 1mm; word-break: break-word; }
+    .items .amt { width: 38%; }
+    .items .unit { display: block; font-size: 8px; font-weight: 700; color: #000; margin-top: 0.2mm; }
+    .totals { font-size: ${itemSize}; color: #000; }
+    .totals td { padding: 0.4mm 0; color: #000; }
+    .totals td.l { width: 48%; overflow-wrap: anywhere; font-weight: 700; }
+    .totals td.r { width: 52%; text-align: right; font-weight: 900; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .totals tr.grand td { font-size: ${totalsGrand}; font-weight: 900; padding-top: 0.8mm; border-top: 1.5px solid #000; }
+    .note { font-size: 9px; font-weight: 700; margin-top: 1mm; word-break: break-word; color: #000; }
     .note b { text-transform: uppercase; }
-    .thanks { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; margin: 1.8mm 0 0; text-align: center; }
+    .thanks { font-size: 11px; font-weight: 900; letter-spacing: 0.06em; margin: 1.8mm 0 0; text-align: center; color: #000; }
     .lx { margin-top: 3.5mm; text-align: center; }
-    .lx-text { font-size: ${lxSize}; font-weight: 600; letter-spacing: 0.06em; margin: 0; text-align: center; overflow-wrap: anywhere; }
-    .lx-text strong { font-weight: 800; }
+    .lx-text { font-size: ${lxSize}; font-weight: 800; letter-spacing: 0.05em; margin: 0; text-align: center; overflow-wrap: anywhere; color: #000; }
+    .lx-text strong { font-weight: 900; }
     .feed { height: 0; }
-    .kot-banner { font-size: ${paperMm === 80 ? "18px" : "15px"}; font-weight: 800; letter-spacing: 0.14em; margin: 1mm 0 0; }
-    .kot-copy { font-size: 8px; letter-spacing: 0.1em; margin: 0.4mm 0 0; }
-    .kot-line { display: flex; align-items: flex-start; gap: 1.5mm; padding: 0.8mm 0; border-bottom: 1px dashed #000; font-size: ${paperMm === 80 ? "13px" : "11px"}; font-weight: 700; }
-    .kot-qty { min-width: 8mm; font-size: ${paperMm === 80 ? "16px" : "13px"}; font-weight: 800; line-height: 1.1; }
+    .kot-banner { font-size: ${paperMm === 80 ? "19px" : "16px"}; font-weight: 900; letter-spacing: 0.12em; margin: 1mm 0 0; color: #000; }
+    .kot-copy { font-size: 9px; font-weight: 800; letter-spacing: 0.08em; margin: 0.4mm 0 0; color: #000; }
+    .kot-line { display: flex; align-items: flex-start; gap: 1.5mm; padding: 0.8mm 0; border-bottom: 1.5px dashed #000; font-size: ${paperMm === 80 ? "14px" : "12px"}; font-weight: 800; color: #000; }
+    .kot-qty { min-width: 8mm; font-size: ${paperMm === 80 ? "17px" : "14px"}; font-weight: 900; line-height: 1.1; }
     .kot-name { flex: 1; overflow-wrap: anywhere; word-break: break-word; }
 
     @media screen {
-      body { background: #eceff3; padding: 16px 0; width: ${contentMm}mm; }
+      body { background: #eceff3; padding: 16px 0; width: ${contentMm}mm; margin: 0 auto; }
       .receipt { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+      .logo { filter: none; }
     }
     @page { size: ${pageMm}mm auto; margin: 0; }
     @media print {
-      html, body { width: ${contentMm}mm; max-width: ${contentMm}mm; margin: 0; padding: 0; background: #fff; }
-      .receipt { width: ${contentMm}mm; max-width: ${contentMm}mm; padding: 1.5mm ${padX} 2mm; margin: 0; box-shadow: none; }
+      html, body {
+        width: ${contentMm}mm !important;
+        max-width: ${contentMm}mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        color: #000 !important;
+      }
+      .receipt {
+        width: ${contentMm}mm !important;
+        max-width: ${contentMm}mm !important;
+        padding: 1.5mm ${padRight} 2mm ${padLeft} !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        color: #000 !important;
+      }
       .feed { display: block; height: 2mm; }
     }
   `;
@@ -210,7 +269,7 @@ export function buildReceiptHtml(
   billingOptions?: BillingOptions,
   paperMm: ReceiptPaperWidth = 58
 ): string {
-  const billing = calcBillingTotals(orderSubtotal(order), billingOptions);
+  const billing = calcBillingTotals(orderSubtotal(order), billingOptions, order);
   const typeLabel =
     order.orderType === "TAKE_AWAY"
       ? "Take Away"
@@ -287,12 +346,23 @@ export function buildReceiptHtml(
       <tr><td class="l">Subtotal</td><td class="r">${formatReceiptMoney(billing.subtotal)}</td></tr>
       ${
         billing.discountAmount > 0
-          ? `<tr><td class="l">Discount${
+          ? `<tr><td class="l">${
+              billing.rewardName ? escapeHtml(billing.rewardName) : "Discount"
+            }${
               billing.discountPercent > 0 ? ` (${billing.discountPercent}%)` : ""
             }</td><td class="r">-${formatReceiptMoney(billing.discountAmount)}</td></tr>`
           : ""
       }
-      <tr><td class="l">GST ${Math.round(GST_RATE * 100)}%</td><td class="r">${formatReceiptMoney(billing.gstAmount)}</td></tr>
+      ${
+        billing.rewardPoints > 0
+          ? `<tr><td class="l">Points redeemed</td><td class="r">${billing.rewardPoints} pts</td></tr>`
+          : ""
+      }
+      <tr><td class="l">GST ${
+        billing.taxableAmount > 0
+          ? Math.round((billing.gstAmount / billing.taxableAmount) * 100)
+          : Math.round(GST_RATE * 100)
+      }%</td><td class="r">${formatReceiptMoney(billing.gstAmount)}</td></tr>
       <tr class="grand"><td class="l">TOTAL</td><td class="r">${formatReceiptMoney(billing.grandTotal)}</td></tr>
     </table>
 

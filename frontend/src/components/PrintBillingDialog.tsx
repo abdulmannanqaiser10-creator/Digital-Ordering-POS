@@ -41,23 +41,36 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
 
   const billing = useMemo(() => {
     if (!wantDiscount || parsedValue <= 0) {
-      return calcBillingTotals(subtotal);
+      return calcBillingTotals(subtotal, undefined, order);
     }
     if (discountMode === "percent") {
-      return calcBillingTotals(subtotal, {
-        discountPercent: Math.min(100, parsedValue),
-      });
+      return calcBillingTotals(
+        subtotal,
+        { discountPercent: Math.min(100, parsedValue) },
+        order
+      );
     }
-    return calcBillingTotals(subtotal, {
-      discountAmount: Math.min(parsedValue, subtotal),
-    });
-  }, [subtotal, wantDiscount, parsedValue, discountMode]);
+    return calcBillingTotals(
+      subtotal,
+      { discountAmount: Math.min(parsedValue, subtotal) },
+      order
+    );
+  }, [subtotal, wantDiscount, parsedValue, discountMode, order]);
+
+  // Orders priced by the guest menu carry its own tax rate, so label the bill with the
+  // rate actually charged rather than the dashboard default.
+  const gstPercent = billing.taxableAmount > 0
+    ? Math.round((billing.gstAmount / billing.taxableAmount) * 100)
+    : Math.round(GST_RATE * 100);
 
   useEffect(() => {
     if (!open) return;
-    setWantDiscount(false);
-    setDiscountMode("amount");
-    setDiscountInput("");
+    const t = setTimeout(() => {
+      setWantDiscount(false);
+      setDiscountMode("amount");
+      setDiscountInput("");
+    }, 0);
+    return () => clearTimeout(t);
   }, [open, order.orderNumber]);
 
   if (!open) return null;
@@ -73,7 +86,7 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
               </p>
               <h3 className="mt-1 font-display text-2xl text-[var(--text)]">{order.orderNumber}</h3>
               <p className="mt-1 text-sm text-[var(--text-muted)]">
-                GST {Math.round(GST_RATE * 100)}% included · confirm before print
+                GST {gstPercent}% included · confirm before print
               </p>
             </div>
             <div className="rounded-xl border border-[var(--gold)]/35 bg-[var(--gold)]/10 px-3 py-2 text-right">
@@ -94,7 +107,7 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
             {billing.discountAmount > 0 && (
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[var(--text-muted)]">
-                  Discount
+                  {billing.rewardName || "Discount"}
                   {billing.discountPercent > 0 ? ` (${billing.discountPercent}%)` : ""}
                 </span>
                 <span className="font-semibold tabular-nums text-[#22c55e]">
@@ -102,8 +115,14 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
                 </span>
               </div>
             )}
+            {billing.rewardPoints > 0 && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[var(--text-muted)]">Points redeemed</span>
+                <span className="font-semibold tabular-nums">{billing.rewardPoints} pts</span>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-[var(--text-muted)]">GST {Math.round(GST_RATE * 100)}%</span>
+              <span className="text-[var(--text-muted)]">GST {gstPercent}%</span>
               <span className="font-semibold tabular-nums">{formatMoney(billing.gstAmount)}</span>
             </div>
             <div className="flex items-center justify-between gap-3 border-t border-dashed border-[var(--border)] pt-2">

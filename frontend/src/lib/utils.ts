@@ -1,22 +1,40 @@
-export const ORDER_STATUSES = [
-  "NEW",
-  "ACCEPTED",
-  "PREPARING",
-  "READY",
-  "COMPLETED",
-  "REPORTED",
-] as const;
+export const ORDER_STATUSES = ["NEW", "COMPLETED", "REPORTED"] as const;
 
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** Loyalty points credited once, when staff accepts a new order. */
+export const POINTS_PER_ACCEPTED_ORDER = 10;
+
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   NEW: "New",
-  ACCEPTED: "Accepted",
-  PREPARING: "Preparing",
-  READY: "Ready",
-  COMPLETED: "Completed",
+  COMPLETED: "Complete",
   REPORTED: "Reported",
 };
+
+/**
+ * `Order.status` is a plain String column, so rows written before this collapse can still
+ * carry ACCEPTED / PREPARING / READY. They are no longer selectable anywhere and are read as New.
+ */
+const LEGACY_TO_CURRENT: Record<string, OrderStatus> = {
+  ACCEPTED: "NEW",
+  PREPARING: "NEW",
+  READY: "NEW",
+};
+
+const STATUS_TEXT: Record<string, string> = {
+  ...STATUS_LABELS,
+  CANCELLED: "Cancelled",
+  REFUNDED: "Refunded",
+};
+
+export function normalizeOrderStatus(status: string): string {
+  return LEGACY_TO_CURRENT[status] ?? status;
+}
+
+export function statusLabel(status: string): string {
+  const current = normalizeOrderStatus(status);
+  return STATUS_TEXT[current] ?? current.replace(/_/g, " ").toLowerCase();
+}
 
 /** Orders that count toward report revenue (saved out of kitchen Completed). */
 export function isReportedOrder(status: string): boolean {
@@ -25,13 +43,9 @@ export function isReportedOrder(status: string): boolean {
 
 /** Next allowed status in the kitchen flow, or null if already completed/reported */
 export function nextStatus(current: string): OrderStatus | null {
-  if (current === "COMPLETED" || current === "REPORTED") return null;
-  const index = ORDER_STATUSES.indexOf(current as OrderStatus);
-  if (index < 0 || index >= ORDER_STATUSES.length - 1) return null;
-  const next = ORDER_STATUSES[index + 1];
-  // Kitchen advance never jumps into REPORTED — that is the Save action.
-  if (next === "REPORTED") return null;
-  return next;
+  if (normalizeOrderStatus(current) === "NEW") return "COMPLETED";
+  // Complete -> Reported is the explicit Save-to-Reports action, never an advance.
+  return null;
 }
 
 export function formatMoney(amount: number): string {

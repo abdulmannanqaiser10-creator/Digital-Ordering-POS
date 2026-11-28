@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { POINTS_PER_ACCEPTED_ORDER } from "@/lib/utils";
+import { isReportedOrder, POINTS_PER_ACCEPTED_ORDER } from "@/lib/utils";
 
 type LoyaltyOrder = {
   id: string;
@@ -80,14 +80,14 @@ export async function getRewardPointBalance(tx: Prisma.TransactionClient, accoun
 
 /**
  * Credits the fixed acceptance bonus, exactly once per order. Runs inside the
- * same transaction that flips the order to COMPLETED, so an order can never be
- * accepted without its points and a retried accept can never double-award.
+ * same transaction that accepts the order, so an order can never be accepted
+ * without its points and a retried accept can never double-award.
  */
 export async function awardLoyaltyPoints(
   tx: Prisma.TransactionClient,
   order: LoyaltyOrder
 ) {
-  if (order.status !== "COMPLETED" || !order.customerId || order.total <= 0) return;
+  if (!isReportedOrder(order.status) || !order.customerId || order.total <= 0) return;
 
   const refundedPayment = await tx.payment.findFirst({
     where: { orderId: order.id, status: "REFUNDED" },

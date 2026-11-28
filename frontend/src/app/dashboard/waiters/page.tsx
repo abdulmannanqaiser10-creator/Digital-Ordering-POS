@@ -1,19 +1,17 @@
 import type { Metadata } from "next";
 import { DashboardShell } from "@/components/DashboardShell";
-import { StaffManager } from "@/components/StaffManager";
+import { WaiterManager } from "@/components/WaiterManager";
 import { auth } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Staff",
+  title: "Waiter Management",
 };
 
-export default async function StaffPage() {
+export default async function WaitersPage() {
   const session = await auth();
-  const isAdmin = session?.user.role === "ADMIN";
-
   return (
-    <DashboardShell active="staff">
-      <StaffManager isAdmin={isAdmin} />
+    <DashboardShell active="waiters">
+      <WaiterManager canManage={session?.user.role === "ADMIN"} />
     </DashboardShell>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { UserRound } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import {
   calcBillingTotals,
@@ -8,12 +9,24 @@ import {
   type ReceiptOrder,
 } from "@/lib/printReceipt";
 
+/** A saved waiter record offered as the waiter for this bill — never a hardcoded name. */
+export type PrintWaiterOption = {
+  id: string;
+  name: string;
+};
+
 type Props = {
   order: ReceiptOrder;
   open: boolean;
   busy?: boolean;
+  /** Waiters from the database. Printing stays blocked until one is chosen. */
+  waiters?: PrintWaiterOption[];
+  /** Waiter already saved on the order, used to preselect on a reprint. */
+  initialWaiterId?: string | null;
+  /** Loading the waiter list: the picker shows a spinner instead of "no waiters". */
+  waitersLoading?: boolean;
   onCancel: () => void;
-  onConfirm: (options: BillingOptions) => void;
+  onConfirm: (options: BillingOptions, waiterId: string) => void;
 };
 
 type DiscountMode = "amount" | "percent";
@@ -21,10 +34,20 @@ type DiscountMode = "amount" | "percent";
 const QUICK_AMOUNTS = [50, 100, 200, 500] as const;
 const QUICK_PERCENTS = [5, 10, 15, 20] as const;
 
-export function PrintBillingDialog({ order, open, busy = false, onCancel, onConfirm }: Props) {
+export function PrintBillingDialog({
+  order,
+  open,
+  busy = false,
+  waiters = [],
+  initialWaiterId = null,
+  waitersLoading = false,
+  onCancel,
+  onConfirm,
+}: Props) {
   const [wantDiscount, setWantDiscount] = useState(false);
   const [discountMode, setDiscountMode] = useState<DiscountMode>("amount");
   const [discountInput, setDiscountInput] = useState("");
+  const [waiterId, setWaiterId] = useState(initialWaiterId ?? "");
 
   const subtotal = useMemo(
     () => order.items.reduce((sum, item) => sum + item.subtotal, 0) || order.total,
@@ -57,15 +80,27 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
   // with the rate actually charged rather than the dashboard default.
   const gstPercent = billing.gstPercent;
 
+  // Primitives only in the reset effect below, so a parent re-render cannot wipe the
+  // discount the cashier is typing.
+  const waiterIds = useMemo(() => waiters.map((w) => w.id), [waiters]);
+  const waiterKey = waiterIds.join(",");
+  const selectedWaiter = useMemo(
+    () => waiters.find((w) => w.id === waiterId) ?? null,
+    [waiters, waiterId]
+  );
+
   useEffect(() => {
     if (!open) return;
+    const ids = waiterKey ? waiterKey.split(",") : [];
     const t = setTimeout(() => {
       setWantDiscount(false);
       setDiscountMode("amount");
       setDiscountInput("");
+      // A reprint keeps the waiter already on the bill; one-member teams need no click.
+      setWaiterId(initialWaiterId ?? (ids.length === 1 ? ids[0] : ""));
     }, 0);
     return () => clearTimeout(t);
-  }, [open, order.orderNumber]);
+  }, [open, order.orderNumber, initialWaiterId, waiterKey]);
 
   if (!open) return null;
 
@@ -125,6 +160,53 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
                 {formatMoney(billing.grandTotal)}
               </span>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-[var(--text)]">Assigned waiter</p>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  Pick the waiter — required before printing, saved with the order.
+                </p>
+              </div>
+              {selectedWaiter ? (
+                <span className="shrink-0 rounded-full border border-[var(--gold)]/45 bg-[var(--gold)]/12 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--gold-bright)]">
+                  {selectedWaiter.name}
+                </span>
+              ) : null}
+            </div>
+
+            {waitersLoading ? (
+              <p className="mt-3 text-xs text-[var(--text-dim)]">Loading waiters…</p>
+            ) : waiters.length === 0 ? (
+              <p className="mt-3 rounded-xl border border-dashed border-[var(--border)] px-3 py-2.5 text-xs text-[var(--text-dim)]">
+                No waiter records found. Add waiters in Waiter Management before printing.
+              </p>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+                {waiters.map((waiter) => {
+                  const selected = waiter.id === waiterId;
+                  return (
+                    <button
+                      key={waiter.id}
+                      type="button"
+                      disabled={busy}
+                      aria-pressed={selected}
+                      onClick={() => setWaiterId(waiter.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                        selected
+                          ? "bg-[var(--gold)] text-[#101820]"
+                          : "border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
+                      }`}
+                    >
+                      <UserRound className="h-3.5 w-3.5" />
+                      {waiter.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
@@ -272,11 +354,11 @@ export function PrintBillingDialog({ order, open, busy = false, onCancel, onConf
           </button>
           <button
             type="button"
-            disabled={busy}
-            onClick={() => onConfirm(manualOptions ?? {})}
+            disabled={busy || !waiterId}
+            onClick={() => onConfirm(manualOptions ?? {}, waiterId)}
             className="flex-[1.35] rounded-xl bg-[var(--gold)] py-2.5 text-sm font-semibold text-[#101820] transition hover:brightness-110 disabled:opacity-50"
           >
-            {busy ? "Printing…" : "Print KOT & Bill"}
+            {busy ? "Printing…" : waiterId ? "Print KOT & Bill" : "Select waiter first"}
           </button>
         </div>
       </div>

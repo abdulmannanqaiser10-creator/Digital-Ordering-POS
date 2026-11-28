@@ -36,6 +36,14 @@ const requestSchema = z.discriminatedUnion("action", [
     id: z.string().min(1),
   }),
   z.object({
+    action: z.literal("transaction-delete"),
+    id: z.string().min(1),
+  }),
+  z.object({
+    action: z.literal("member-delete"),
+    id: z.string().min(1),
+  }),
+  z.object({
     action: z.literal("offer"),
     name: z.string().trim().min(1).max(100),
     description: z.string().trim().max(500).optional(),
@@ -523,6 +531,42 @@ export async function POST(request: Request) {
       if (!existing) return NextResponse.json({ error: "Reward not found." }, { status: 404 });
       // Redemptions snapshot their own label and point cost, so past records survive.
       await prisma.loyaltyReward.delete({ where: { id: existing.id } });
+      return NextResponse.json({ deleted: true });
+    }
+
+    if (data.action === "transaction-delete") {
+      if (!(await hasAdminAccess(restaurantId))) {
+        return NextResponse.json({ error: "Administrator permission is required." }, { status: 403 });
+      }
+      const existing = await prisma.rewardTransaction.findFirst({
+        where: { id: data.id, restaurantId },
+        select: { id: true, type: true },
+      });
+      if (!existing) return NextResponse.json({ error: "Reward record not found." }, { status: 404 });
+      // Balances are summed from transactions, so removing an earn would silently take
+      // points back from the member. Only redemptions are removable.
+      if (existing.type !== "REDEEM") {
+        return NextResponse.json(
+          { error: "Only redemption records can be removed." },
+          { status: 400 }
+        );
+      }
+      await prisma.rewardTransaction.delete({ where: { id: existing.id } });
+      return NextResponse.json({ deleted: true });
+    }
+
+    if (data.action === "member-delete") {
+      if (!(await hasAdminAccess(restaurantId))) {
+        return NextResponse.json({ error: "Administrator permission is required." }, { status: 403 });
+      }
+      const existing = await prisma.rewardAccount.findFirst({
+        where: { id: data.id, restaurantId },
+        select: { id: true },
+      });
+      if (!existing) return NextResponse.json({ error: "Member record not found." }, { status: 404 });
+      // The membership and its points ledger go together; the customer row, their
+      // orders and the discounts already printed on those bills are untouched.
+      await prisma.rewardAccount.delete({ where: { id: existing.id } });
       return NextResponse.json({ deleted: true });
     }
 

@@ -16,6 +16,7 @@ import {
   PanelLeftOpen,
   Settings,
   Gift,
+  ConciergeBell,
   type LucideIcon,
 } from "lucide-react";
 
@@ -27,7 +28,7 @@ export type NavKey =
   | "categories"
   | "customers"
   | "rewards"
-  | "staff"
+  | "waiters"
   | "reports"
   | "inventory"
   | "payments"
@@ -41,7 +42,7 @@ const nav: { href: string; label: string; icon: LucideIcon; key: string }[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "orders" },
   {
     href: "/dashboard/walking-customer",
-    label: "Walking Customer",
+    label: "Walk-in Customer",
     icon: Footprints,
     key: "walking-customer",
   },
@@ -50,6 +51,7 @@ const nav: { href: string; label: string; icon: LucideIcon; key: string }[] = [
   { href: "/dashboard/categories", label: "Categories", icon: Tags, key: "categories" },
   { href: "/dashboard/customers", label: "Customers", icon: Users, key: "customers" },
   { href: "/dashboard/rewards", label: "Rewards & Loyalty", icon: Gift, key: "rewards" },
+  { href: "/dashboard/waiters", label: "Waiter Management", icon: ConciergeBell, key: "waiters" },
   { href: "/dashboard/reports", label: "Reports", icon: BarChart3, key: "reports" },
   { href: "/dashboard/inventory", label: "Inventory", icon: Package, key: "inventory" },
   { href: "/dashboard/profile", label: "Settings", icon: Settings, key: "profile" },

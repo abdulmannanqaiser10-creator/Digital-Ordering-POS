@@ -9,6 +9,7 @@ import {
   type PrinterSettings,
 } from "@/lib/printerSettings";
 import { printOrderReceipt, setReceiptPaperWidth, type ReceiptOrder } from "@/lib/printReceipt";
+import { isOrderSoundEnabled, setOrderSoundEnabled } from "@/lib/orderSound";
 import { toast } from "@/components/ToastProvider";
 
 const TEST_ORDER: ReceiptOrder = {
@@ -30,7 +31,7 @@ export function PrinterSettingsPanel() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const t = setTimeout(() => setSettings(loadPrinterSettings()), 0);
+    const t = setTimeout(() => setSettings({ ...loadPrinterSettings(), soundEnabled: isOrderSoundEnabled() }), 0);
     return () => clearTimeout(t);
   }, []);
 
@@ -42,6 +43,7 @@ export function PrinterSettingsPanel() {
     setSaving(true);
     try {
       savePrinterSettings(settings);
+      setOrderSoundEnabled(settings.soundEnabled);
       toast.success("Printer settings saved on this device.");
     } finally {
       setSaving(false);
@@ -51,6 +53,7 @@ export function PrinterSettingsPanel() {
   function onReset() {
     setSettings(DEFAULT_PRINTER_SETTINGS);
     savePrinterSettings(DEFAULT_PRINTER_SETTINGS);
+    setOrderSoundEnabled(DEFAULT_PRINTER_SETTINGS.soundEnabled);
     toast.success("Reset to defaults.");
   }
 
@@ -132,6 +135,7 @@ export function PrinterSettingsPanel() {
       <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
         <Toggle checked={settings.autoPrintReceipt} onChange={(v) => update("autoPrintReceipt", v)} label="Auto-print customer receipt" />
         <Toggle checked={settings.autoPrintKitchen} onChange={(v) => update("autoPrintKitchen", v)} label="Auto-print kitchen ticket" />
+        <Toggle checked={settings.soundEnabled} onChange={(v) => update("soundEnabled", v)} label="Voice alert on every new order" />
       </div>
 
       <p className="mt-4 rounded-xl border border-[var(--gold)]/30 bg-[var(--gold)]/10 px-4 py-3 text-sm text-[var(--text-muted)]">{hardwareNote}</p>

@@ -15,87 +15,35 @@ import {
   Settings2,
   Trash2,
   TrendingUp,
+  X,
 } from "lucide-react";
-import { formatMoney, statusLabel } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
 import { ApiError, apiJson } from "@/lib/api";
 import { LoadingBlock } from "@/components/StateBlocks";
-import { exportExcel, exportPdf, type ExportColumn, type ExportRow } from "@/lib/exportReport";
+import { exportPdf, exportWorkbook } from "@/lib/exportReport";
+import { buildReportExport, filterOrdersForSub } from "@/lib/reportExport";
+import {
+  BUSINESS_TZ_OFFSET_MINUTES,
+  MAX_RANGE_DAYS,
+  rangeDays,
+  type ReportPayload,
+} from "@/lib/reportEngine";
 import { toast } from "@/components/ToastProvider";
 import { AreaTrendChart, BarChart, DonutChart, HBarChart } from "@/components/ReportCharts";
 
-type ReportResponse = {
-  view: string;
-  report: string;
-  from: string;
-  to: string;
-  restaurant: string;
-  capabilities: {
-    delivery: boolean;
-    cancelled: boolean;
-    cashierAttribution: boolean;
-    multiBranch: boolean;
-    costsRecorded: boolean;
-  };
-  summary: {
-    totalOrders: number;
-    completedOrders: number;
-    pendingOrders: number;
-    cancelledOrders: number;
-    refundedOrders: number;
-    grossSales: number;
-    netSales: number;
-    taxEstimate: number;
-    averageOrderValue: number;
-    cogs: number;
-    grossProfit: number;
-    netProfit: number;
-    foodCostPct: number;
-    expenseTotal: number;
-    missingCostLines: number;
-    discountImpact: number;
-    discountNote: string;
-  };
-  daily: { date: string; orders: number; revenue: number }[];
-  hourly: { hour: number; orders: number; revenue: number }[];
-  byType: { type: string; label: string; count: number; revenue: number }[];
-  byBranch: { name: string; count: number; revenue: number; cogs: number; expenses: number; profit: number }[];
-  byCashier: { name: string; role: string; note: string; count: number; revenue: number }[];
-  byPayment: { method: string; count: number; revenue: number }[];
-  ordersByStatus: { status: string; label: string; count: number; revenue: number }[];
-  products: ReportProduct[];
-  leastProducts: ReportProduct[];
-  categories: { name: string; quantity: number; revenue: number; cost: number; missingCost: boolean }[];
-  addons: { name: string; quantity: number; revenue: number }[];
-  combos: ReportProduct[];
-  expenses: { id: string; category: string; amount: number; note: string | null; incurredAt: string }[];
-  recentOrders: {
-    id: string;
-    orderNumber: string;
-    customerName: string;
-    tableNumber: number | null;
-    status: string;
-    orderType: string;
-    paymentMethod: string;
-    total: number;
-    createdAt: string;
-    itemCount: number;
-    items: { itemName: string; quantity: number; unitPrice: number; subtotal: number }[];
-  }[];
-  notes: string[];
-};
-
-type ReportProduct = {
-  name: string;
-  category: string;
-  quantity: number;
-  revenue: number;
-  cost: number;
-  missingCost: boolean;
-  combo: boolean;
-};
+/** The API returns the report engine payload verbatim. */
+type ReportResponse = ReportPayload;
 
 type ViewKey = "home" | "sales" | "orders" | "menu" | "pnl";
-type PeriodMode = "today" | "weekly" | "monthly" | "yearly" | "custom";
+type PeriodMode = "daily" | "weekly" | "monthly" | "yearly" | "custom";
+
+const PERIODS: { key: PeriodMode; label: string }[] = [
+  { key: "daily", label: "Daily" },
+  { key: "weekly", label: "Weekly" },
+  { key: "monthly", label: "Monthly" },
+  { key: "yearly", label: "Yearly" },
+  { key: "custom", label: "Custom" },
+];
 
 const VIEWS: { key: Exclude<ViewKey, "home">; label: string; desc: string; icon: typeof BarChart3; tone: string }[] = [
   { key: "sales", label: "Sales Report", desc: "Revenue, order types, payments & gross vs net.", icon: TrendingUp, tone: "bg-[#fff0dc] text-[#a97850]" },
@@ -116,13 +64,13 @@ const SALES_SUBS = [
 
 const ORDER_SUBS = [
   { key: "all", label: "All Orders" },
-  { key: "completed", label: "Completed", status: "COMPLETED" },
+  { key: "completed", label: "Completed" },
   { key: "pending", label: "Pending" },
-  { key: "cancelled", label: "Cancelled", status: "CANCELLED" },
+  { key: "cancelled", label: "Cancelled" },
   { key: "refunded", label: "Refunded" },
-  { key: "dinein", label: "Dine-in", orderType: "DINE_IN" },
-  { key: "takeaway", label: "Takeaway", orderType: "TAKE_AWAY" },
-  { key: "delivery", label: "Delivery", orderType: "DELIVERY" },
+  { key: "dinein", label: "Dine-in" },
+  { key: "takeaway", label: "Takeaway" },
+  { key: "delivery", label: "Delivery" },
   { key: "aov", label: "Avg Order Value" },
   { key: "bydate", label: "Count by Date" },
 ];
@@ -152,6 +100,30 @@ function subLabel(subs: { key: string; label: string }[], key: string) {
   return subs.find((s) => s.key === key)?.label ?? key;
 }
 
+/* ------------------------------------------------------------------ */
+/* Display helpers (business calendar, PKT = UTC+05:00)                */
+/* ------------------------------------------------------------------ */
+
+const TZ_MS = BUSINESS_TZ_OFFSET_MINUTES * 60_000;
+
+/** Shift an instant into business time for display. */
+function biz(iso: string | Date) {
+  const d = typeof iso === "string" ? new Date(iso) : iso;
+  return new Date(d.getTime() + TZ_MS);
+}
+
+function bizDayLabel(dateKey: string) {
+  return format(new Date(`${dateKey}T12:00:00Z`), "d MMM");
+}
+
+function bizStamp(iso: string) {
+  return format(biz(iso), "d MMM yyyy · HH:mm");
+}
+
+/* ------------------------------------------------------------------ */
+/* Small presentational pieces                                          */
+/* ------------------------------------------------------------------ */
+
 function BarRow({ label, value, max, right, tone = "var(--gold)" }: { label: string; value: number; max: number; right: string; tone?: string }) {
   const pct = max > 0 ? Math.max(2, (value / max) * 100) : 0;
   return (
@@ -167,11 +139,12 @@ function BarRow({ label, value, max, right, tone = "var(--gold)" }: { label: str
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
+function Stat({ label, value, tone, hint }: { label: string; value: string; tone?: string; hint?: string }) {
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-[var(--shadow)]">
       <p className="text-xs text-[var(--text-muted)]">{label}</p>
       <p className={`mt-1 text-2xl font-semibold tabular-nums ${tone ?? "text-[var(--text)]"}`}>{value}</p>
+      {hint && <p className="mt-1 text-[11px] text-[var(--text-dim)]">{hint}</p>}
     </div>
   );
 }
@@ -188,6 +161,179 @@ function Section({ title, children, action }: { title: string; children: React.R
   );
 }
 
+function Empty({ text = "No data for this period." }: { text?: string }) {
+  return <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-8 text-center text-sm text-[var(--text-muted)]">{text}</p>;
+}
+
+function InfoNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <p className={`rounded-xl border border-[var(--gold)]/30 bg-[var(--gold)]/10 px-4 py-3 text-sm text-[var(--text-muted)] ${className}`}>{children}</p>;
+}
+
+/** Generic table. `totals` renders a bold TOTAL row under the body. */
+function DataTable({
+  columns,
+  rows,
+  rightFrom = 1,
+  rank,
+  totals,
+}: {
+  columns: string[];
+  rows: string[][];
+  rightFrom?: number;
+  rank?: boolean;
+  totals?: string[];
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[480px] text-left text-sm">
+        <thead className="text-xs uppercase tracking-wide text-[var(--text-dim)]">
+          <tr>
+            {columns.map((c, i) => (
+              <th key={c + i} className={`px-3 py-2 font-medium ${i >= rightFrom ? "text-right" : ""}`}>{c}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, ri) => (
+            <tr key={ri} className="border-t border-[var(--border)]">
+              {row.map((cell, ci) => {
+                const numeric = ci >= rightFrom;
+                return (
+                  <td
+                    key={ci}
+                    className={`px-3 py-2.5 ${ci === 0 && rank ? "font-medium" : ""} ${
+                      numeric ? "text-right font-semibold tabular-nums text-[var(--text)]" : "text-[var(--text)]"
+                    }`}
+                  >
+                    {ci === 0 && rank ? (
+                      <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--gold)]/15 text-[10px] font-bold text-[var(--gold-dim)]">{ri + 1}</span>
+                    ) : null}
+                    {cell}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          {totals && (
+            <tr className="border-t-2 border-[var(--gold)]/50 bg-[var(--gold)]/5">
+              {totals.map((cell, ci) => (
+                <td
+                  key={ci}
+                  className={`px-3 py-2.5 text-sm font-bold ${ci >= rightFrom ? "text-right tabular-nums" : ""} text-[var(--text)]`}
+                >
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Orders table with money columns and a TOTAL row that always matches the export. */
+function OrdersTable({ orders }: { orders: ReportResponse["recentOrders"] }) {
+  if (orders.length === 0) return <Empty text="No orders match this view." />;
+  const t = orders.reduce(
+    (acc, o) => ({
+      items: acc.items + o.itemCount,
+      itemsTotal: acc.itemsTotal + o.itemsTotal,
+      discount: acc.discount + o.discount,
+      tax: acc.tax + o.tax,
+      total: acc.total + o.total,
+    }),
+    { items: 0, itemsTotal: 0, discount: 0, tax: 0, total: 0 }
+  );
+  return (
+    <Section title={`Orders (${orders.length})`}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[920px] text-left text-sm">
+          <thead className="text-xs uppercase tracking-wide text-[var(--text-dim)]">
+            <tr>
+              <th className="px-3 py-2 font-medium">Order</th>
+              <th className="px-3 py-2 font-medium">Date &amp; time</th>
+              <th className="px-3 py-2 font-medium">Customer</th>
+              <th className="px-3 py-2 font-medium">Type</th>
+              <th className="px-3 py-2 font-medium">Status</th>
+              <th className="px-3 py-2 font-medium">Payment</th>
+              <th className="px-3 py-2 text-right font-medium">Items</th>
+              <th className="px-3 py-2 text-right font-medium">Discount</th>
+              <th className="px-3 py-2 text-right font-medium">Tax</th>
+              <th className="px-3 py-2 text-right font-medium">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.slice(0, 300).map((o) => (
+              <tr key={o.id} className="border-t border-[var(--border)]">
+                <td className="px-3 py-2.5 font-display font-bold text-[#94613b]">#{o.orderNumber}</td>
+                <td className="px-3 py-2.5 text-[var(--text-muted)]">{bizStamp(o.createdAt)}</td>
+                <td className="px-3 py-2.5 text-[var(--text)]">
+                  {o.customerName}
+                  {o.tableNumber != null && <span className="ml-1 text-xs text-[var(--text-dim)]">· T{String(o.tableNumber).padStart(2, "0")}</span>}
+                  {o.waiterName && <span className="block text-xs text-[var(--text-dim)]">Waiter: {o.waiterName}</span>}
+                </td>
+                <td className="px-3 py-2.5 text-[var(--text-muted)]">{o.orderTypeLabel}</td>
+                <td className="px-3 py-2.5">
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                      o.refunded
+                        ? "bg-[var(--danger)]/10 text-[var(--danger)]"
+                        : o.status === "CANCELLED"
+                          ? "bg-[var(--danger)]/10 text-[var(--danger)]"
+                          : o.status === "NEW"
+                            ? "bg-[var(--info)]/10 text-[var(--info)]"
+                            : "bg-[var(--success)]/10 text-[var(--success)]"
+                    }`}
+                  >
+                    {o.statusLabel}
+                  </span>
+                </td>
+                <td className="px-3 py-2.5 text-[var(--text-muted)]">{o.paymentMethodLabel}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">{o.itemCount}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">{o.discount > 0 ? `−${formatMoney(o.discount)}` : "—"}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-[var(--text-muted)]">{formatMoney(o.tax)}</td>
+                <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[var(--text)]">{formatMoney(o.total)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="border-t-2 border-[var(--gold)]/50 bg-[var(--gold)]/5 text-[var(--text)]">
+              <td className="px-3 py-2.5 font-bold" colSpan={6}>
+                TOTAL ({orders.length} order{orders.length === 1 ? "" : "s"})
+                {orders.length > 300 && <span className="ml-1 font-normal text-[var(--text-dim)]">· showing first 300</span>}
+              </td>
+              <td className="px-3 py-2.5 text-right font-bold tabular-nums">{t.items}</td>
+              <td className="px-3 py-2.5 text-right font-bold tabular-nums">{formatMoney(t.discount)}</td>
+              <td className="px-3 py-2.5 text-right font-bold tabular-nums">{formatMoney(t.tax)}</td>
+              <td className="px-3 py-2.5 text-right font-bold tabular-nums">{formatMoney(t.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+/** One-line KPI strip shown above every sub-report so totals are always visible. */
+function SummaryStrip({ data }: { data: ReportResponse }) {
+  const s = data.summary;
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <Stat label="Orders (sold)" value={String(s.soldOrders)} hint={`${s.totalOrders} in period`} />
+      <Stat label="Total collected" value={formatMoney(s.totalCollected)} tone="text-[var(--gold-dim)]" hint="incl. tax" />
+      <Stat label="Net sales" value={formatMoney(s.netSales)} hint="excl. tax" />
+      <Stat label="Discounts" value={formatMoney(s.discountsGiven)} hint={`${s.ordersWithDiscount} order(s)`} />
+      <Stat label="Tax collected" value={formatMoney(s.taxCollected)} />
+      <Stat label="Avg order value" value={formatMoney(s.averageOrderValue)} tone="text-[var(--info)]" />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Manager                                                              */
+/* ------------------------------------------------------------------ */
+
 export function ReportsManager() {
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
@@ -199,6 +345,8 @@ export function ReportsManager() {
   const [period, setPeriod] = useState<PeriodMode>("weekly");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [orderType, setOrderType] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("");
 
   const [data, setData] = useState<ReportResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -212,22 +360,43 @@ export function ReportsManager() {
   const subs =
     view === "sales" ? SALES_SUBS : view === "orders" ? ORDER_SUBS : view === "menu" ? MENU_SUBS : view === "pnl" ? PNL_SUBS : [];
 
+  /** Custom ranges need both dates; from > to is swapped (the server swaps too). */
+  const customRange = useMemo(() => {
+    if (period !== "custom") return null;
+    if (!from || !to) return { ok: false as const, reason: "Pick both a start and an end date." };
+    const swapped = from > to;
+    const a = swapped ? to : from;
+    const b = swapped ? from : to;
+    const days = rangeDays(a, b);
+    if (days > MAX_RANGE_DAYS) {
+      return { ok: false as const, reason: `That range is ${days} days. Reports cover at most ${MAX_RANGE_DAYS} days (2 years).` };
+    }
+    return { ok: true as const, from: a, to: b, swapped, days };
+  }, [period, from, to]);
+
+  const customBlocked = period === "custom" && customRange !== null && !customRange.ok;
+
   const load = useCallback(async () => {
-    if (!unlocked || view === "home") return;
+    if (!unlocked) return;
+    if (period === "custom" && (!customRange || !customRange.ok)) return;
     setLoading(true);
     setLoadError(null);
     const params = new URLSearchParams();
     params.set("view", view);
-    params.set("report", sub);
-    if (period === "custom" && from && to) {
-      params.set("from", from);
-      params.set("to", to);
+    if (view === "home") {
+      // The landing dashboard is a rolling weekly overview.
+      params.set("preset", "weekly");
     } else {
-      params.set("preset", period);
+      params.set("report", sub);
+      if (period === "custom" && customRange?.ok) {
+        params.set("from", customRange.from);
+        params.set("to", customRange.to);
+      } else {
+        params.set("preset", period);
+      }
     }
-    const orderSub = ORDER_SUBS.find((s) => s.key === sub);
-    if (view === "orders" && orderSub?.status) params.set("status", orderSub.status);
-    if (view === "orders" && orderSub?.orderType) params.set("orderType", orderSub.orderType);
+    if (orderType) params.set("orderType", orderType);
+    if (paymentMethod) params.set("paymentMethod", paymentMethod);
     try {
       const payload = await apiJson<ReportResponse>(`/api/dashboard/reports?${params.toString()}`, {
         cache: "no-store",
@@ -245,13 +414,13 @@ export function ReportsManager() {
     } finally {
       setLoading(false);
     }
-  }, [unlocked, view, sub, period, from, to]);
+  }, [unlocked, view, sub, period, customRange, orderType, paymentMethod]);
 
   useEffect(() => {
-    if (!unlocked || view === "home") return;
+    if (!unlocked) return;
     const timer = setTimeout(() => void load(), 0);
     return () => clearTimeout(timer);
-  }, [load, unlocked, view]);
+  }, [load, unlocked]);
 
   useEffect(() => {
     // Restore an existing server-side unlock (8h signed cookie) instead of demanding the PIN again.
@@ -303,37 +472,41 @@ export function ReportsManager() {
   function openView(key: Exclude<ViewKey, "home">) {
     setView(key);
     setSub(key === "orders" ? "all" : key === "menu" ? "best" : "overview");
-    setPeriod(key === "sales" ? "today" : "monthly");
+    setPeriod(key === "sales" ? "weekly" : "monthly");
   }
 
   function goHome() {
     setView("home");
-    setData(null);
+    setSub("overview");
   }
 
-  // ---- Export ----
-  const exportSpec = useMemo(() => (data ? buildExport(view, sub, data) : null), [view, sub, data]);
+  // ---- Export (one builder feeds Excel, PDF and therefore the screen) ----
+  const activeLabel = view === "home" ? "Dashboard" : subLabel(subs, sub);
+  // Pure + cheap (arrays only), so it is rebuilt per render instead of memoized.
+  const exportSpec = data
+    ? buildReportExport({ view, sub: view === "home" ? "overview" : sub, subLabel: activeLabel, data })
+    : null;
 
   function doExcel() {
     if (!data || !exportSpec) return;
-    exportExcel({
-      filename: `4am-${view}-${sub}-${data.from}-to-${data.to}`,
-      sheetName: subLabel(subs, sub),
-      columns: exportSpec.columns,
-      rows: exportSpec.rows,
-      meta: exportSpec.meta,
+    exportWorkbook({
+      filename: `4am-reports-${view}-${sub}-${data.from}_to_${data.to}`,
+      sheets: exportSpec.sheets,
     });
-    toast.success("Excel exported.");
+    toast.success(`Excel exported — ${exportSpec.sheets.length} sheets.`);
   }
 
   function doPdf() {
     if (!data || !exportSpec) return;
+    // PDF prints the active sub-report (falling back to the Summary sheet).
+    const sheet = exportSpec.sheets[1] ?? exportSpec.sheets[0];
     exportPdf({
-      title: `4am Coffee — ${subLabel(subs, sub)}`,
-      subtitle: `${data.restaurant} · ${data.from} to ${data.to}`,
+      title: `4am Coffee — ${activeLabel}`,
+      subtitle: `${data.restaurant} · ${data.from} to ${data.to} (${data.timezone})`,
       meta: exportSpec.meta,
-      columns: exportSpec.columns,
-      rows: exportSpec.rows,
+      columns: sheet.columns,
+      rows: sheet.rows,
+      totals: sheet.totals,
       notes: data.notes,
     });
   }
@@ -403,9 +576,14 @@ export function ReportsManager() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--text)]">Reports</h1>
-            <p className="mt-1 text-sm text-[var(--text-muted)]">Choose a report to view detailed, real figures for your café.</p>
+            <p className="mt-1 text-sm text-[var(--text-muted)]">
+              Last 7 days at a glance {data ? `· ${data.from} → ${data.to} (${data.timezone})` : ""}. Pick a report below for detail.
+            </p>
           </div>
           <div className="flex items-center gap-2">
+            <button type="button" disabled={!data || loading} onClick={doExcel} className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm disabled:opacity-50">
+              <FileSpreadsheet className="h-4 w-4" /> Export Excel
+            </button>
             {isAdmin && (
               <button type="button" onClick={() => setPinPanel(true)} className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm">
                 <KeyRound className="h-4 w-4" /> PIN Settings
@@ -421,6 +599,52 @@ export function ReportsManager() {
             </button>
           </div>
         </div>
+
+        {loading && !data && <LoadingBlock label="Loading dashboard…" />}
+        {loadError && <p className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-4 py-3 text-sm text-[var(--danger)]">{loadError}</p>}
+
+        {data && (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+              <Stat label="Total collected" value={formatMoney(data.summary.totalCollected)} tone="text-[var(--gold-dim)]" hint="incl. tax" />
+              <Stat label="Net sales" value={formatMoney(data.summary.netSales)} hint="excl. tax" />
+              <Stat label="Orders (sold)" value={String(data.summary.soldOrders)} hint={`${data.summary.totalOrders} in period`} />
+              <Stat label="Avg order value" value={formatMoney(data.summary.averageOrderValue)} tone="text-[var(--info)]" />
+              <Stat label="Discounts" value={formatMoney(data.summary.discountsGiven)} hint={`${data.summary.rewardPointsRedeemed} pts redeemed`} />
+              <Stat label="Net profit" value={formatMoney(data.summary.netProfit)} tone={data.summary.netProfit < 0 ? "text-[var(--danger)]" : "text-[var(--success)]"} hint="after COGS & expenses" />
+            </div>
+
+            <Section title="Revenue — last 7 days">
+              {data.daily.every((d) => d.revenue === 0) ? (
+                <Empty text="No sales in the last 7 days." />
+              ) : (
+                <AreaTrendChart data={data.daily.map((d) => ({ label: bizDayLabel(d.date), value: d.revenue }))} formatValue={(v) => formatMoney(v)} />
+              )}
+            </Section>
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Section title="Orders by status">
+                {data.ordersByStatus.every((r) => r.count === 0) ? (
+                  <Empty />
+                ) : (
+                  <DonutChart
+                    data={data.ordersByStatus.filter((r) => r.count > 0).map((r) => ({ label: r.label, value: r.count }))}
+                    centerLabel="Orders"
+                    centerValue={String(data.summary.totalOrders)}
+                    formatValue={(v) => `${v}`}
+                  />
+                )}
+              </Section>
+              <Section title="Top products (7 days)">
+                {data.products.length === 0 ? (
+                  <Empty text="No menu sales in the last 7 days." />
+                ) : (
+                  <HBarChart data={data.products.slice(0, 8).map((p) => ({ label: p.name, value: p.quantity }))} formatValue={(v) => `${v} sold`} />
+                )}
+              </Section>
+            </div>
+          </>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {VIEWS.map((v) => {
@@ -450,6 +674,10 @@ export function ReportsManager() {
     );
   }
 
+  const typeOptions = data?.availableFilters.orderTypes ?? [];
+  const methodOptions = data?.availableFilters.paymentMethods ?? [];
+  const hasCategoryFilters = Boolean(orderType || paymentMethod);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -469,24 +697,76 @@ export function ReportsManager() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-[var(--shadow)]">
-        <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--bg-soft)] p-1 text-xs">
-          {(["today", "weekly", "monthly", "yearly", "custom"] as PeriodMode[]).map((p) => (
-            <button
-              key={p}
-              type="button"
-              onClick={() => setPeriod(p)}
-              className={`rounded-lg px-3 py-1.5 font-medium capitalize transition ${p === period ? "bg-[var(--gold)] text-white" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+      {/* Period + category filters — every choice re-fetches and re-shapes the report AND the export. */}
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-[var(--shadow)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1 rounded-xl bg-[var(--bg-soft)] p-1 text-xs">
+            {PERIODS.map((p) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setPeriod(p.key)}
+                className={`rounded-lg px-3 py-1.5 font-medium transition ${p.key === period ? "bg-[var(--gold)] text-white" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          {period === "custom" && (
+            <div className="flex items-center gap-2">
+              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-theme rounded-xl px-3 py-1.5 text-sm" aria-label="From date" />
+              <span className="text-xs text-[var(--text-dim)]">→</span>
+              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-theme rounded-xl px-3 py-1.5 text-sm" aria-label="To date" />
+            </div>
+          )}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <select
+              value={orderType}
+              onChange={(e) => setOrderType(e.target.value)}
+              className="input-theme rounded-xl px-3 py-1.5 text-sm"
+              aria-label="Filter by order type"
             >
-              {p === "custom" ? "Custom" : p === "today" ? "Daily" : p}
-            </button>
-          ))}
+              <option value="">All order types</option>
+              {typeOptions.map((t) => (
+                <option key={t.value} value={t.value}>{t.label}</option>
+              ))}
+            </select>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+              className="input-theme rounded-xl px-3 py-1.5 text-sm"
+              aria-label="Filter by payment method"
+            >
+              <option value="">All payment methods</option>
+              {methodOptions.map((m) => (
+                <option key={m} value={m}>{m.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </div>
         </div>
-        {period === "custom" && (
-          <div className="flex items-center gap-2">
-            <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="input-theme rounded-xl px-3 py-1.5 text-sm" aria-label="From date" />
-            <span className="text-xs text-[var(--text-dim)]">→</span>
-            <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="input-theme rounded-xl px-3 py-1.5 text-sm" aria-label="To date" />
+        {(customBlocked || (period === "custom" && !customRange)) && (
+          <p className="mt-2 text-xs text-[var(--text-dim)]">
+            {period === "custom" && !customRange ? "Choose a start and end date to load the report." : (customRange as { reason: string }).reason}
+          </p>
+        )}
+        {period === "custom" && customRange?.ok && customRange.swapped && (
+          <p className="mt-2 text-xs text-[var(--text-dim)]">Start is after end — dates were swapped automatically.</p>
+        )}
+        {hasCategoryFilters && (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {orderType && (
+              <button type="button" onClick={() => setOrderType("")} className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)]/40 bg-[var(--gold)]/10 px-3 py-1 text-xs font-medium text-[var(--gold-dim)]">
+                Type: {typeOptions.find((t) => t.value === orderType)?.label ?? orderType} <X className="h-3 w-3" />
+              </button>
+            )}
+            {paymentMethod && (
+              <button type="button" onClick={() => setPaymentMethod("")} className="inline-flex items-center gap-1 rounded-full border border-[var(--gold)]/40 bg-[var(--gold)]/10 px-3 py-1 text-xs font-medium text-[var(--gold-dim)]">
+                Payment: {paymentMethod.replace(/_/g, " ")} <X className="h-3 w-3" />
+              </button>
+            )}
+            <button type="button" onClick={() => { setOrderType(""); setPaymentMethod(""); }} className="text-xs text-[var(--text-muted)] underline hover:text-[var(--text)]">
+              Clear filters
+            </button>
           </div>
         )}
       </div>
@@ -510,6 +790,7 @@ export function ReportsManager() {
 
       {!loading && data && (
         <div className="space-y-6">
+          <SummaryStrip data={data} />
           {view === "sales" && <SalesView sub={sub} data={data} />}
           {view === "orders" && <OrdersView sub={sub} data={data} />}
           {view === "menu" && <MenuView sub={sub} data={data} />}
@@ -517,59 +798,73 @@ export function ReportsManager() {
         </div>
       )}
 
-      <p className="text-xs text-[var(--text-dim)]">Period: {data ? `${data.from} → ${data.to}` : "—"} · Figures come from saved completed/reported orders only.</p>
+      <p className="text-xs text-[var(--text-dim)]">
+        Period: {data ? `${data.from} → ${data.to} (${data.days} day${data.days === 1 ? "" : "s"}, ${data.timezone})` : "—"} ·
+        {" "}Sales count completed/reported orders that were not refunded. The Excel export contains exactly the figures shown here.
+      </p>
     </div>
   );
 }
 
-// ---------- Views ----------
+/* ------------------------------------------------------------------ */
+/* Views                                                                */
+/* ------------------------------------------------------------------ */
 
 function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
   const s = data.summary;
   if (sub === "hourly") {
     return (
       <div className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Stat label="Revenue (day)" value={formatMoney(s.grossSales)} tone="text-[var(--gold-dim)]" />
-          <Stat label="Orders (day)" value={String(s.completedOrders)} />
-          <Stat label="Avg Order Value" value={formatMoney(s.averageOrderValue)} tone="text-[var(--info)]" />
-        </div>
-        <Section title="Hourly Sales">
+        <Section title="Hourly Sales (business hours, PKT)">
           <BarChart
-            data={data.hourly.map((h) => ({ label: `${h.hour}`, value: h.revenue }))}
+            data={data.hourly.filter((h) => h.orders > 0).map((h) => ({ label: `${String(h.hour).padStart(2, "0")}:00`, value: h.revenue }))}
             formatValue={(v) => formatMoney(v)}
           />
         </Section>
         <Section title="Hourly Order Volume">
           <AreaTrendChart
-            data={data.hourly.map((h) => ({ label: `${h.hour}:00`, value: h.orders }))}
+            data={data.hourly.filter((h) => h.orders > 0).map((h) => ({ label: `${String(h.hour).padStart(2, "0")}:00`, value: h.orders }))}
             color="#1d4ed8"
             formatValue={(v) => `${v} orders`}
             xLabelEvery={3}
+          />
+        </Section>
+        <Section title="Detail">
+          <DataTable
+            columns={["Hour", "Orders", "Revenue"]}
+            rows={data.hourly.filter((h) => h.orders > 0).map((h) => [`${String(h.hour).padStart(2, "0")}:00`, String(h.orders), formatMoney(h.revenue)])}
+            totals={[
+              "TOTAL",
+              String(data.hourly.reduce((t, h) => t + h.orders, 0)),
+              formatMoney(data.hourly.reduce((t, h) => t + h.revenue, 0)),
+            ]}
           />
         </Section>
       </div>
     );
   }
   if (sub === "type") {
+    const rows = data.byType.filter((t) => t.count > 0);
     return (
       <div className="space-y-6">
         <Section title="Sales by Order Type">
-          <DonutChart
-            data={data.byType.map((t) => ({ label: t.label, value: t.revenue }))}
-            centerLabel="Revenue"
-            centerValue={formatMoney(data.byType.reduce((t, x) => t + x.revenue, 0))}
-            formatValue={(v) => formatMoney(v)}
-          />
-        </Section>
-        <Section title="Order Count by Type">
-          <BarChart
-            data={data.byType.map((t) => ({ label: t.label, value: t.count }))}
-            formatValue={(v) => `${v} orders`}
-          />
+          {rows.length === 0 ? (
+            <Empty />
+          ) : (
+            <DonutChart
+              data={rows.map((t) => ({ label: t.label, value: t.revenue }))}
+              centerLabel="Revenue"
+              centerValue={formatMoney(rows.reduce((t, x) => t + x.revenue, 0))}
+              formatValue={(v) => formatMoney(v)}
+            />
+          )}
         </Section>
         <Section title="Detail">
-          <DataTable columns={["Order Type", "Orders", "Revenue"]} rows={data.byType.map((t) => [t.label, String(t.count), formatMoney(t.revenue)])} />
+          <DataTable
+            columns={["Order Type", "Orders", "Revenue"]}
+            rows={rows.map((t) => [t.label, String(t.count), formatMoney(t.revenue)])}
+            totals={["TOTAL", String(rows.reduce((t, x) => t + x.count, 0)), formatMoney(rows.reduce((t, x) => t + x.revenue, 0))]}
+          />
         </Section>
       </div>
     );
@@ -582,7 +877,7 @@ function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
             <Empty />
           ) : (
             <DonutChart
-              data={data.byPayment.map((p) => ({ label: p.method.replace(/_/g, " "), value: p.revenue }))}
+              data={data.byPayment.map((p) => ({ label: p.label, value: p.revenue }))}
               centerLabel="Revenue"
               centerValue={formatMoney(data.byPayment.reduce((t, x) => t + x.revenue, 0))}
               formatValue={(v) => formatMoney(v)}
@@ -590,7 +885,15 @@ function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
           )}
         </Section>
         <Section title="Detail">
-          {data.byPayment.length === 0 ? <Empty /> : <DataTable columns={["Method", "Orders", "Revenue"]} rows={data.byPayment.map((p) => [p.method.replace(/_/g, " "), String(p.count), formatMoney(p.revenue)])} />}
+          {data.byPayment.length === 0 ? (
+            <Empty />
+          ) : (
+            <DataTable
+              columns={["Method", "Orders", "Revenue"]}
+              rows={data.byPayment.map((p) => [p.label, String(p.count), formatMoney(p.revenue)])}
+              totals={["TOTAL", String(data.byPayment.reduce((t, x) => t + x.count, 0)), formatMoney(data.byPayment.reduce((t, x) => t + x.revenue, 0))]}
+            />
+          )}
         </Section>
       </div>
     );
@@ -603,7 +906,11 @@ function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
           <BarChart data={data.byBranch.map((b) => ({ label: b.name, value: b.revenue }))} formatValue={(v) => formatMoney(v)} />
         </Section>
         <Section title="Detail">
-          <DataTable columns={["Branch", "Orders", "Revenue"]} rows={data.byBranch.map((b) => [b.name, String(b.count), formatMoney(b.revenue)])} />
+          <DataTable
+            columns={["Branch", "Orders", "Revenue"]}
+            rows={data.byBranch.map((b) => [b.name, String(b.count), formatMoney(b.revenue)])}
+            totals={["TOTAL", String(data.byBranch.reduce((t, b) => t + b.count, 0)), formatMoney(data.byBranch.reduce((t, b) => t + b.revenue, 0))]}
+          />
         </Section>
       </div>
     );
@@ -611,8 +918,8 @@ function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
   if (sub === "cashier") {
     return (
       <Section title="Sales by Cashier">
-        {!data.capabilities.cashierAttribution && <InfoNote>Orders are not linked to a cashier in the current data model, so per-cashier totals cannot be calculated.</InfoNote>}
-        <DataTable columns={["Staff", "Role", "Orders", "Revenue"]} rows={data.byCashier.map((c) => [c.name, c.role, String(c.count), formatMoney(c.revenue)])} />
+        {!data.capabilities.cashierAttribution && <InfoNote>No order in this period has an assigned waiter, so per-waiter totals are empty. Pick the waiter in the print dialog to attribute a bill.</InfoNote>}
+        <DataTable columns={["Waiter", "Role", "Orders", "Revenue"]} rows={data.byCashier.map((c) => [c.name, c.role, String(c.count), formatMoney(c.revenue)])} rightFrom={2} />
       </Section>
     );
   }
@@ -620,22 +927,27 @@ function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
     return (
       <div className="space-y-6">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat label="Gross Sales" value={formatMoney(s.grossSales)} />
-          <Stat label="Net Sales" value={formatMoney(s.netSales)} tone="text-[var(--gold-dim)]" />
-          <Stat label="Est. GST (15%)" value={formatMoney(s.taxEstimate)} />
-          <Stat label="Discounts" value="Not stored" tone="text-[var(--text-dim)]" />
+          <Stat label="Gross Sales" value={formatMoney(s.grossSales)} hint="before discounts" />
+          <Stat label="Discounts Given" value={`−${formatMoney(s.discountsGiven)}`} tone="text-[var(--danger)]" hint={`${s.discountRate}% of gross`} />
+          <Stat label="Net Sales" value={formatMoney(s.netSales)} tone="text-[var(--gold-dim)]" hint="before tax" />
+          <Stat label="Tax + Total" value={formatMoney(s.totalCollected)} tone="text-[var(--success)]" hint={`incl. ${formatMoney(s.taxCollected)} tax`} />
         </div>
         <Section title="Gross vs Net Comparison">
           <BarChart
             data={[
               { label: "Gross Sales", value: s.grossSales, color: "#a8823b" },
+              { label: "Discounts", value: s.discountsGiven, color: "#d1342e" },
               { label: "Net Sales", value: s.netSales, color: "#15803d" },
-              { label: "Est. GST", value: s.taxEstimate, color: "#1d4ed8" },
+              { label: "Tax", value: s.taxCollected, color: "#1d4ed8" },
+              { label: "Total Collected", value: s.totalCollected, color: "#7e22ce" },
             ]}
             formatValue={(v) => formatMoney(v)}
             height={200}
           />
         </Section>
+        <InfoNote>
+          Gross Sales = menu price × quantity before discounts. Net Sales = Gross − Discounts (tax excluded). Total Collected = Net Sales + Tax — the amount on the printed bills.
+        </InfoNote>
       </div>
     );
   }
@@ -643,33 +955,33 @@ function SalesView({ sub, data }: { sub: string; data: ReportResponse }) {
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Gross Sales" value={formatMoney(s.grossSales)} />
-        <Stat label="Net Sales" value={formatMoney(s.netSales)} tone="text-[var(--gold-dim)]" />
-        <Stat label="Orders (sold)" value={String(s.completedOrders)} />
+        <Stat label="Total Collected" value={formatMoney(s.totalCollected)} tone="text-[var(--gold-dim)]" hint="incl. tax" />
+        <Stat label="Net Sales" value={formatMoney(s.netSales)} hint="excl. tax" />
+        <Stat label="Orders (sold)" value={String(s.soldOrders)} hint={`${s.cancelledOrders} cancelled · ${s.refundedOrders} refunded`} />
         <Stat label="Avg Order Value" value={formatMoney(s.averageOrderValue)} tone="text-[var(--info)]" />
       </div>
       <Section title="Revenue trend by day">
-        {data.daily.length === 0 ? <Empty /> : (
+        {data.daily.every((d) => d.revenue === 0) ? <Empty /> : (
           <AreaTrendChart
-            data={data.daily.slice(-31).map((d) => ({ label: format(new Date(d.date + "T00:00:00"), "d MMM"), value: d.revenue }))}
+            data={data.daily.map((d) => ({ label: bizDayLabel(d.date), value: d.revenue }))}
             formatValue={(v) => formatMoney(v)}
-            xLabelEvery={Math.max(1, Math.ceil(data.daily.slice(-31).length / 8))}
+            xLabelEvery={Math.max(1, Math.ceil(data.daily.length / 8))}
           />
         )}
       </Section>
       <Section title="Daily revenue & order volume">
-        {data.daily.length === 0 ? <Empty /> : (
+        {data.daily.every((d) => d.revenue === 0) ? <Empty /> : (
           <div className="space-y-6">
-            <BarChart data={data.daily.slice(-14).map((d) => ({ label: format(new Date(d.date + "T00:00:00"), "d MMM"), value: d.revenue }))} formatValue={(v) => formatMoney(v)} />
-            <AreaTrendChart data={data.daily.slice(-31).map((d) => ({ label: format(new Date(d.date + "T00:00:00"), "d MMM"), value: d.orders }))} color="#c2660a" formatValue={(v) => `${v} orders`} xLabelEvery={Math.max(1, Math.ceil(data.daily.slice(-31).length / 8))} />
+            <BarChart data={data.daily.slice(-14).map((d) => ({ label: bizDayLabel(d.date), value: d.revenue }))} formatValue={(v) => formatMoney(v)} />
+            <AreaTrendChart data={data.daily.map((d) => ({ label: bizDayLabel(d.date), value: d.orders }))} color="#c2660a" formatValue={(v) => `${v} orders`} xLabelEvery={Math.max(1, Math.ceil(data.daily.length / 8))} />
           </div>
         )}
       </Section>
       <Section title="Sales by day (detail)">
-        {data.daily.length === 0 ? <Empty /> : (
+        {data.daily.every((d) => d.revenue === 0) ? <Empty /> : (
           <ul className="space-y-3">
             {data.daily.slice(-31).map((d) => (
-              <BarRow key={d.date} label={format(new Date(d.date + "T00:00:00"), "d MMM")} value={d.revenue} max={Math.max(1, ...data.daily.map((x) => x.revenue))} right={`${formatMoney(d.revenue)} · ${d.orders} orders`} />
+              <BarRow key={d.date} label={bizDayLabel(d.date)} value={d.revenue} max={Math.max(1, ...data.daily.map((x) => x.revenue))} right={`${formatMoney(d.revenue)} · ${d.orders} orders`} />
             ))}
           </ul>
         )}
@@ -684,9 +996,9 @@ function OrdersView({ sub, data }: { sub: string; data: ReportResponse }) {
     return (
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Total Orders" value={String(s.totalOrders)} />
-        <Stat label="Sold Orders" value={String(s.completedOrders)} />
-        <Stat label="Avg Order Value" value={formatMoney(s.averageOrderValue)} tone="text-[var(--gold-dim)]" />
-        <Stat label="Revenue (sold)" value={formatMoney(s.netSales)} tone="text-[var(--success)]" />
+        <Stat label="Sold Orders" value={String(s.soldOrders)} />
+        <Stat label="Avg Order Value" value={formatMoney(s.averageOrderValue)} tone="text-[var(--gold-dim)]" hint="incl. tax" />
+        <Stat label="Total Collected" value={formatMoney(s.totalCollected)} tone="text-[var(--success)]" />
       </div>
     );
   }
@@ -695,24 +1007,17 @@ function OrdersView({ sub, data }: { sub: string; data: ReportResponse }) {
       <div className="space-y-6">
         <Section title="Order Count by Date">
           <BarChart
-            data={data.daily.slice(-31).map((d) => ({ label: format(new Date(d.date + "T00:00:00"), "d MMM"), value: d.orders, color: "#1d4ed8" }))}
+            data={data.daily.slice(-31).map((d) => ({ label: bizDayLabel(d.date), value: d.orders, color: "#1d4ed8" }))}
             formatValue={(v) => `${v}`}
           />
         </Section>
-        <Section title="Daily order volume trend">
-          <AreaTrendChart
-            data={data.daily.slice(-31).map((d) => ({ label: format(new Date(d.date + "T00:00:00"), "d MMM"), value: d.orders }))}
-            color="#15803d"
-            formatValue={(v) => `${v} orders`}
-            xLabelEvery={Math.max(1, Math.ceil(data.daily.slice(-31).length / 8))}
-          />
-        </Section>
         <Section title="Detail">
-          <ul className="space-y-3">
-            {data.daily.slice(-31).map((d) => (
-              <BarRow key={d.date} label={format(new Date(d.date + "T00:00:00"), "d MMM")} value={d.orders} max={Math.max(1, ...data.daily.map((x) => x.orders))} right={`${d.orders} orders`} tone="var(--info)" />
-            ))}
-          </ul>
+          <DataTable
+            columns={["Date", "Orders"]}
+            rows={data.daily.map((d) => [bizDayLabel(d.date), String(d.orders)])}
+            rightFrom={1}
+            totals={["TOTAL", String(data.daily.reduce((t, d) => t + d.orders, 0))]}
+          />
         </Section>
       </div>
     );
@@ -729,28 +1034,33 @@ function OrdersView({ sub, data }: { sub: string; data: ReportResponse }) {
           />
         </Section>
         <Section title="Status breakdown (detail)">
-          <DataTable columns={["Status", "Count", "Revenue"]} rows={data.ordersByStatus.map((r) => [r.label, String(r.count), formatMoney(r.revenue)])} />
+          <DataTable
+            columns={["Status", "Count", "Value"]}
+            rows={data.ordersByStatus.map((r) => [r.label, String(r.count), formatMoney(r.revenue)])}
+            totals={[
+              "TOTAL",
+              String(data.ordersByStatus.reduce((t, r) => t + r.count, 0)),
+              formatMoney(data.ordersByStatus.reduce((t, r) => t + r.revenue, 0)),
+            ]}
+          />
         </Section>
         <OrdersTable orders={data.recentOrders} />
       </div>
     );
   }
-  // status/type filtered lists
-  let list = data.recentOrders;
-  if (sub === "completed") list = list.filter((o) => o.status === "COMPLETED" || o.status === "REPORTED");
-  if (sub === "pending") list = list.filter((o) => o.status !== "COMPLETED" && o.status !== "REPORTED" && o.status !== "CANCELLED");
-  if (sub === "cancelled") list = list.filter((o) => o.status === "CANCELLED");
-  if (sub === "refunded") list = list.filter((o) => o.status === "REFUNDED");
-  if (sub === "dinein") list = list.filter((o) => o.orderType === "DINE_IN");
-  if (sub === "takeaway") list = list.filter((o) => o.orderType === "TAKE_AWAY");
-  if (sub === "delivery") list = list.filter((o) => o.orderType === "DELIVERY");
+  // Status / type filtered lists — same predicate as the Excel export.
+  const list = filterOrdersForSub(data, sub);
+  const total = list.reduce((t, o) => t + o.total, 0);
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Matching Orders" value={String(list.length)} />
-        <Stat label="Total Value" value={formatMoney(list.reduce((t, o) => t + o.total, 0))} tone="text-[var(--gold-dim)]" />
+        <Stat label="Total Value" value={formatMoney(total)} tone="text-[var(--gold-dim)]" hint="incl. tax" />
         <Stat label="Total Items" value={String(list.reduce((t, o) => t + o.itemCount, 0))} />
       </div>
+      {sub === "delivery" && !data.capabilities.delivery && (
+        <InfoNote>No delivery orders were recorded in this period.</InfoNote>
+      )}
       {list.length > 1 && (
         <Section title="Orders by date">
           <BarChart
@@ -771,25 +1081,30 @@ function MenuView({ sub, data }: { sub: string; data: ReportResponse }) {
     return (
       <div className="space-y-6">
         <Section title="Category revenue share">
-          <DonutChart
-            data={data.categories.map((c) => ({ label: c.name, value: c.revenue }))}
-            centerLabel="Revenue"
-            centerValue={formatMoney(data.categories.reduce((t, c) => t + c.revenue, 0))}
-            formatValue={(v) => formatMoney(v)}
-          />
+          {data.categories.length === 0 ? <Empty /> : (
+            <DonutChart
+              data={data.categories.map((c) => ({ label: c.name, value: c.revenue }))}
+              centerLabel="Revenue"
+              centerValue={formatMoney(data.categories.reduce((t, c) => t + c.revenue, 0))}
+              formatValue={(v) => formatMoney(v)}
+            />
+          )}
         </Section>
         <Section title="Category-wise Sales">
           {data.categories.length === 0 ? <Empty /> : (
             <HBarChart data={data.categories.map((c) => ({ label: `${c.name} · ${c.quantity} sold`, value: c.revenue }))} formatValue={(v) => formatMoney(v)} max={max} />
           )}
         </Section>
-        <Section title="Category quantity sold">
-          {data.categories.length === 0 ? <Empty /> : (
-            <BarChart data={data.categories.map((c) => ({ label: c.name, value: c.quantity }))} formatValue={(v) => `${v}`} />
-          )}
-        </Section>
         <Section title="Detail">
-          <DataTable columns={["Category", "Qty Sold", "Revenue"]} rows={data.categories.map((c) => [c.name, String(c.quantity), formatMoney(c.revenue)])} />
+          <DataTable
+            columns={["Category", "Qty Sold", "Revenue"]}
+            rows={data.categories.map((c) => [c.name, String(c.quantity), formatMoney(c.revenue)])}
+            totals={[
+              "TOTAL",
+              String(data.categories.reduce((t, c) => t + c.quantity, 0)),
+              formatMoney(data.categories.reduce((t, c) => t + c.revenue, 0)),
+            ]}
+          />
         </Section>
       </div>
     );
@@ -803,7 +1118,19 @@ function MenuView({ sub, data }: { sub: string; data: ReportResponse }) {
           )}
         </Section>
         <Section title="Detail">
-          {data.addons.length === 0 ? <Empty text="No add-ons were recorded in this period." /> : <DataTable columns={["Add-on", "Qty", "Revenue"]} rows={data.addons.map((a) => [a.name, String(a.quantity), formatMoney(a.revenue)])} />}
+          {data.addons.length === 0 ? (
+            <Empty text="No add-ons were recorded in this period." />
+          ) : (
+            <DataTable
+              columns={["Add-on", "Qty", "Revenue"]}
+              rows={data.addons.map((a) => [a.name, String(a.quantity), formatMoney(a.revenue)])}
+              totals={[
+                "TOTAL",
+                String(data.addons.reduce((t, a) => t + a.quantity, 0)),
+                formatMoney(data.addons.reduce((t, a) => t + a.revenue, 0)),
+              ]}
+            />
+          )}
         </Section>
       </div>
     );
@@ -811,7 +1138,21 @@ function MenuView({ sub, data }: { sub: string; data: ReportResponse }) {
   if (sub === "combos") {
     return (
       <Section title="Combo / Deal Sales">
-        {data.combos.length === 0 ? <Empty text="No combo or deal items were sold in this period." /> : <DataTable columns={["Combo", "Category", "Qty", "Revenue"]} rows={data.combos.map((p) => [p.name, p.category, String(p.quantity), formatMoney(p.revenue)])} />}
+        {data.combos.length === 0 ? (
+          <Empty text="No combo or deal items were sold in this period." />
+        ) : (
+          <DataTable
+            columns={["Combo", "Category", "Qty", "Revenue"]}
+            rows={data.combos.map((p) => [p.name, p.category, String(p.quantity), formatMoney(p.revenue)])}
+            rightFrom={2}
+            totals={[
+              "TOTAL",
+              "",
+              String(data.combos.reduce((t, p) => t + p.quantity, 0)),
+              formatMoney(data.combos.reduce((t, p) => t + p.revenue, 0)),
+            ]}
+          />
+        )}
       </Section>
     );
   }
@@ -834,7 +1175,14 @@ function MenuView({ sub, data }: { sub: string; data: ReportResponse }) {
           <DataTable
             columns={["Item", "Category", "Qty Sold", "Revenue"]}
             rows={products.map((p) => [p.name, p.category, String(p.quantity), formatMoney(p.revenue)])}
+            rightFrom={2}
             rank
+            totals={[
+              "TOTAL",
+              "",
+              String(products.reduce((t, p) => t + p.quantity, 0)),
+              formatMoney(products.reduce((t, p) => t + p.revenue, 0)),
+            ]}
           />
         )}
       </Section>
@@ -848,10 +1196,11 @@ function PnlView({ sub, data, isAdmin, onChanged }: { sub: string; data: ReportR
   if (sub === "cogs") {
     return (
       <div className="space-y-6">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          <Stat label="COGS" value={formatMoney(s.cogs)} />
-          <Stat label="Food Cost %" value={`${s.foodCostPct.toFixed(1)}%`} tone="text-[var(--gold-dim)]" />
-          <Stat label="Gross Profit" value={formatMoney(s.grossProfit)} tone="text-[var(--success)]" />
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label="COGS" value={formatMoney(s.cogs)} hint="recorded product costs" />
+          <Stat label="Food Cost %" value={`${s.foodCostPct.toFixed(1)}%`} tone="text-[var(--gold-dim)]" hint="COGS ÷ net sales" />
+          <Stat label="Gross Profit" value={formatMoney(s.grossProfit)} tone="text-[var(--success)]" hint="net sales − COGS" />
+          <Stat label="Missing Costs" value={String(s.missingCostLines)} tone={s.missingCostLines > 0 ? "text-[var(--danger)]" : undefined} hint="sold lines without a cost" />
         </div>
         {s.missingCostLines > 0 && <InfoNote>{s.missingCostLines} sold lines have no recorded product cost, so COGS and profit are understated. Add costs in Menu → Edit Product.</InfoNote>}
       </div>
@@ -867,7 +1216,16 @@ function PnlView({ sub, data, isAdmin, onChanged }: { sub: string; data: ReportR
         </Section>
         <Section title="Profit by Product">
           {s.missingCostLines > 0 && <InfoNote className="mb-3">Profit is only accurate where product cost is recorded; missing-cost rows show profit as “—”.</InfoNote>}
-          <DataTable columns={["Item", "Revenue", "Cost", "Profit"]} rows={data.products.map((p) => [p.name, formatMoney(p.revenue), p.missingCost ? "—" : formatMoney(p.cost), p.missingCost ? "—" : formatMoney(p.revenue - p.cost)])} />
+          <DataTable
+            columns={["Item", "Revenue", "Cost", "Profit"]}
+            rows={data.products.map((p) => [p.name, formatMoney(p.revenue), p.missingCost ? "—" : formatMoney(p.cost), p.missingCost ? "—" : formatMoney(p.revenue - p.cost)])}
+            totals={[
+              "TOTAL",
+              formatMoney(data.products.reduce((t, p) => t + p.revenue, 0)),
+              s.missingCostLines > 0 ? "—" : formatMoney(s.cogs),
+              s.missingCostLines > 0 ? "—" : formatMoney(data.products.reduce((t, p) => t + (p.revenue - p.cost), 0)),
+            ]}
+          />
         </Section>
       </div>
     );
@@ -877,11 +1235,35 @@ function PnlView({ sub, data, isAdmin, onChanged }: { sub: string; data: ReportR
       <div className="space-y-6">
         <Section title="Category revenue vs cost">
           {data.categories.length === 0 ? <Empty /> : (
-            <BarChart data={data.categories.map((c) => ({ label: c.name, value: c.revenue, color: "#15803d" }))} formatValue={(v) => formatMoney(v)} />
+            <>
+              <BarChart
+                data={data.categories.map((c) => ({
+                  label: c.name,
+                  value: c.revenue,
+                  compareValue: c.missingCost ? 0 : c.cost,
+                  color: "#15803d",
+                }))}
+                series={{ primary: "Revenue", compare: "Cost", compareColor: "#d1342e" }}
+                formatValue={(v) => formatMoney(v)}
+                height={260}
+              />
+              {data.categories.some((c) => c.missingCost) && (
+                <InfoNote className="mt-3">Categories with no recorded product cost are drawn with a zero cost bar, so their profit is shown as “—” below.</InfoNote>
+              )}
+            </>
           )}
         </Section>
         <Section title="Profit by Category">
-          <DataTable columns={["Category", "Revenue", "Cost", "Profit"]} rows={data.categories.map((c) => [c.name, formatMoney(c.revenue), c.missingCost ? "—" : formatMoney(c.cost), c.missingCost ? "—" : formatMoney(c.revenue - c.cost)])} />
+          <DataTable
+            columns={["Category", "Revenue", "Cost", "Profit"]}
+            rows={data.categories.map((c) => [c.name, formatMoney(c.revenue), c.missingCost ? "—" : formatMoney(c.cost), c.missingCost ? "—" : formatMoney(c.revenue - c.cost)])}
+            totals={[
+              "TOTAL",
+              formatMoney(data.categories.reduce((t, c) => t + c.revenue, 0)),
+              formatMoney(data.categories.reduce((t, c) => t + c.cost, 0)),
+              formatMoney(data.categories.reduce((t, c) => t + (c.revenue - c.cost), 0)),
+            ]}
+          />
         </Section>
       </div>
     );
@@ -889,18 +1271,55 @@ function PnlView({ sub, data, isAdmin, onChanged }: { sub: string; data: ReportR
   if (sub === "branch") {
     return (
       <Section title="Profit by Branch">
-        <DataTable columns={["Branch", "Revenue", "COGS", "Expenses", "Net Profit"]} rows={data.byBranch.map((b) => [b.name, formatMoney(b.revenue), formatMoney(b.cogs), formatMoney(b.expenses), formatMoney(b.profit)])} />
+        <DataTable
+          columns={["Branch", "Revenue", "COGS", "Expenses", "Net Profit"]}
+          rows={data.byBranch.map((b) => [b.name, formatMoney(b.revenue), formatMoney(b.cogs), formatMoney(b.expenses), formatMoney(b.profit)])}
+          rightFrom={1}
+          totals={[
+            "TOTAL",
+            formatMoney(data.byBranch.reduce((t, b) => t + b.revenue, 0)),
+            formatMoney(data.byBranch.reduce((t, b) => t + b.cogs, 0)),
+            formatMoney(data.byBranch.reduce((t, b) => t + b.expenses, 0)),
+            formatMoney(data.byBranch.reduce((t, b) => t + b.profit, 0)),
+          ]}
+        />
       </Section>
     );
   }
   if (sub === "discount") {
     return (
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Stat label="Gross Sales" value={formatMoney(s.grossSales)} />
-          <Stat label="Discount Impact" value="Not calculable" tone="text-[var(--text-dim)]" />
+      <div className="space-y-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Stat label="Discounts Given" value={formatMoney(s.discountsGiven)} tone="text-[var(--danger)]" hint={`${s.ordersWithDiscount} order(s) discounted`} />
+          <Stat label="Discount Rate" value={`${s.discountRate.toFixed(1)}%`} hint="discounts ÷ gross sales" />
+          <Stat label="Gross Sales" value={formatMoney(s.grossSales)} hint="before discounts" />
+          <Stat label="Reward Points Redeemed" value={String(s.rewardPointsRedeemed)} tone="text-[var(--gold-dim)]" />
         </div>
-        <InfoNote>{s.discountNote}</InfoNote>
+        <Section title="Discount / reward breakdown">
+          {data.rewards.length === 0 ? (
+            <Empty text="No discounts or reward redemptions in this period." />
+          ) : (
+            <>
+              <HBarChart data={data.rewards.map((r) => ({ label: r.name, value: r.amount, color: "#c2660a" }))} formatValue={(v) => formatMoney(v)} />
+              <div className="mt-4">
+                <DataTable
+                  columns={["Reward / Discount", "Orders", "Discount Given", "Points"]}
+                  rows={data.rewards.map((r) => [r.name, String(r.orders), formatMoney(r.amount), String(r.points)])}
+                  rightFrom={1}
+                  totals={[
+                    "TOTAL",
+                    String(data.rewards.reduce((t, r) => t + r.orders, 0)),
+                    formatMoney(data.rewards.reduce((t, r) => t + r.amount, 0)),
+                    String(data.rewards.reduce((t, r) => t + r.points, 0)),
+                  ]}
+                />
+              </div>
+            </>
+          )}
+        </Section>
+        <InfoNote>
+          Discounts reduce Net Sales: {formatMoney(s.grossSales)} gross − {formatMoney(s.discountsGiven)} discounts = {formatMoney(s.netSales)} net (tax excluded).
+        </InfoNote>
       </div>
     );
   }
@@ -908,25 +1327,32 @@ function PnlView({ sub, data, isAdmin, onChanged }: { sub: string; data: ReportR
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Net Sales" value={formatMoney(s.netSales)} />
-        <Stat label="COGS" value={formatMoney(s.cogs)} tone="text-[var(--danger)]" />
+        <Stat label="Net Sales" value={formatMoney(s.netSales)} hint="excl. tax" />
+        <Stat label="COGS" value={formatMoney(s.cogs)} tone="text-[var(--danger)]" hint="recorded product costs" />
         <Stat label="Gross Profit" value={formatMoney(s.grossProfit)} tone="text-[var(--success)]" />
-        <Stat label="Net Profit" value={formatMoney(s.netProfit)} tone={s.netProfit < 0 ? "text-[var(--danger)]" : "text-[var(--success)]"} />
+        <Stat label="Net Profit" value={formatMoney(s.netProfit)} tone={s.netProfit < 0 ? "text-[var(--danger)]" : "text-[var(--success)]"} hint="after expenses" />
       </div>
       {!data.capabilities.costsRecorded && (
-        <InfoNote>Some sold products have no cost recorded ({s.missingCostLines} lines). Net profit is therefore a partial estimate, not a complete figure.</InfoNote>
+        <InfoNote>
+          {s.missingCostLines > 0
+            ? `Some sold products have no cost recorded (${s.missingCostLines} lines). Net profit is therefore a partial estimate, not a complete figure.`
+            : "No product costs are recorded yet, so COGS is Rs. 0 and net profit overstates the real result. Add costs in Menu → Edit Product."}
+        </InfoNote>
+      )}
+      {data.expenses.length === 0 && (
+        <InfoNote>No expenses were recorded in this period. Add them in Profit &amp; Loss → Expenses so net profit reflects running costs.</InfoNote>
       )}
       <Section title="Sales vs COGS vs Gross Profit">
         <BarChart
           data={[
-            { label: "Net Sales", value: Math.max(0, s.netSales), color: "#a8823b" },
-            { label: "COGS", value: Math.max(0, s.cogs), color: "#d1342e" },
-            { label: "Gross Profit", value: Math.max(0, s.grossProfit), color: "#15803d" },
-            { label: "Expenses", value: Math.max(0, s.expenseTotal), color: "#c2660a" },
-            { label: "Net Profit", value: Math.max(0, s.netProfit), color: "#1d4ed8" },
+            { label: "Net Sales", value: s.netSales, color: "#a8823b" },
+            { label: "COGS", value: s.cogs, color: "#d1342e" },
+            { label: "Gross Profit", value: s.grossProfit, color: "#15803d" },
+            { label: "Expenses", value: s.expenseTotal, color: "#c2660a" },
+            { label: "Net Profit", value: s.netProfit, color: "#1d4ed8" },
           ]}
           formatValue={(v) => formatMoney(v)}
-          height={220}
+          height={240}
         />
       </Section>
       <div className="grid gap-6 lg:grid-cols-2">
@@ -961,20 +1387,50 @@ function PnlView({ sub, data, isAdmin, onChanged }: { sub: string; data: ReportR
 function FoodCostGauge({ pct }: { pct: number }) {
   const safe = Math.max(0, Math.min(100, pct));
   const tone = safe <= 30 ? "#15803d" : safe <= 40 ? "#c2660a" : "#d1342e";
+  const arcLength = Math.PI * 80;
   return (
-    <div className="relative" style={{ width: 200, height: 110 }}>
-      <svg viewBox="0 0 200 110" className="w-full">
+    <div
+      className="relative mx-auto w-full max-w-[240px]"
+      title={`Food cost ${safe.toFixed(1)}% — target 25–35%`}
+    >
+      <svg viewBox="0 0 200 110" className="w-full" role="img" aria-label={`Food cost ${safe.toFixed(1)} percent`}>
         <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="var(--bg-soft)" strokeWidth="16" strokeLinecap="round" />
-        <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke={tone} strokeWidth="16" strokeLinecap="round"
-          strokeDasharray={`${(safe / 100) * 251.3} 400`} />
+        <path
+          d="M 20 100 A 80 80 0 0 1 180 100"
+          fill="none"
+          stroke={tone}
+          strokeWidth="16"
+          strokeLinecap="round"
+          strokeDasharray={`${(safe / 100) * arcLength} 400`}
+          className="transition-all duration-500 ease-out"
+        />
+        <text x="26" y="106" textAnchor="start" className="fill-[var(--text-dim)]" style={{ fontSize: 9 }}>0%</text>
+        <text x="100" y="14" textAnchor="middle" className="fill-[var(--text-dim)]" style={{ fontSize: 9 }}>50%</text>
+        <text x="174" y="106" textAnchor="end" className="fill-[var(--text-dim)]" style={{ fontSize: 9 }}>100%</text>
       </svg>
-      <div className="absolute inset-x-0 bottom-0 text-center">
+      <div className="absolute inset-x-0 bottom-1 text-center">
         <span className="font-display text-3xl font-bold tabular-nums" style={{ color: tone }}>{safe.toFixed(1)}%</span>
         <p className="text-[10px] uppercase tracking-wide text-[var(--text-muted)]">Food cost</p>
       </div>
     </div>
   );
 }
+
+/** Group a filtered order list by business date for charting. */
+function aggregateOrdersByDate(orders: ReportResponse["recentOrders"]): { label: string; count: number }[] {
+  const map = new Map<string, number>();
+  for (const o of orders) {
+    const key = format(biz(o.createdAt), "yyyy-MM-dd");
+    map.set(key, (map.get(key) ?? 0) + 1);
+  }
+  return [...map.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+    .map(([key, count]) => ({ label: format(new Date(`${key}T12:00:00Z`), "d MMM"), count }));
+}
+
+/* ------------------------------------------------------------------ */
+/* Expenses panel (unchanged behaviour)                                 */
+/* ------------------------------------------------------------------ */
 
 function ExpensesPanel({ data, isAdmin, onChanged }: { data: ReportResponse; isAdmin: boolean; onChanged: () => void }) {
   const [category, setCategory] = useState("");
@@ -1066,7 +1522,7 @@ function ExpensesPanel({ data, isAdmin, onChanged }: { data: ReportResponse; isA
               <tbody>
                 {data.expenses.map((e) => (
                   <tr key={e.id} className="border-t border-[var(--border)]">
-                    <td className="px-3 py-2.5 text-[var(--text-muted)]">{format(new Date(e.incurredAt), "d MMM yyyy")}</td>
+                    <td className="px-3 py-2.5 text-[var(--text-muted)]">{format(biz(e.incurredAt), "d MMM yyyy")}</td>
                     <td className="px-3 py-2.5 font-medium text-[var(--text)]">{e.category}</td>
                     <td className="px-3 py-2.5 text-[var(--text-muted)]">{e.note ?? "—"}</td>
                     <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[var(--danger)]">{formatMoney(e.amount)}</td>
@@ -1080,6 +1536,15 @@ function ExpensesPanel({ data, isAdmin, onChanged }: { data: ReportResponse; isA
                   </tr>
                 ))}
               </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-[var(--gold)]/50 bg-[var(--gold)]/5">
+                  <td className="px-3 py-2.5 font-bold text-[var(--text)]" colSpan={3}>
+                    TOTAL ({data.expenses.length} record{data.expenses.length === 1 ? "" : "s"})
+                  </td>
+                  <td className="px-3 py-2.5 text-right font-bold tabular-nums text-[var(--danger)]">{formatMoney(data.summary.expenseTotal)}</td>
+                  {isAdmin && <td />}
+                </tr>
+              </tfoot>
             </table>
           </div>
         )}
@@ -1087,6 +1552,10 @@ function ExpensesPanel({ data, isAdmin, onChanged }: { data: ReportResponse; isA
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ */
+/* PIN settings (unchanged behaviour)                                   */
+/* ------------------------------------------------------------------ */
 
 function PinSettingsPanel({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState("");
@@ -1174,162 +1643,4 @@ function PinSettingsPanel({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
-}
-
-// ---------- Shared presentational bits ----------
-
-function OrdersTable({ orders }: { orders: ReportResponse["recentOrders"] }) {
-  if (orders.length === 0) return <Empty text="No orders match this view." />;
-  return (
-    <Section title={`Orders (${orders.length})`}>
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[620px] text-left text-sm">
-          <thead className="text-xs uppercase tracking-wide text-[var(--text-dim)]">
-            <tr>
-              <th className="px-3 py-2 font-medium">Order</th>
-              <th className="px-3 py-2 font-medium">Customer</th>
-              <th className="px-3 py-2 font-medium">Table</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-              <th className="px-3 py-2 font-medium">Items</th>
-              <th className="px-3 py-2 text-right font-medium">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {orders.slice(0, 200).map((o) => (
-              <tr key={o.id} className="border-t border-[var(--border)]">
-                <td className="px-3 py-2.5 font-display font-bold text-[#94613b]">#{o.orderNumber}</td>
-                <td className="px-3 py-2.5 text-[var(--text)]">{o.customerName}</td>
-                <td className="px-3 py-2.5 text-[var(--text-muted)]">{o.tableNumber == null ? "—" : o.tableNumber}</td>
-                <td className="px-3 py-2.5 text-[var(--text-muted)]">{statusLabel(o.status)}</td>
-                <td className="px-3 py-2.5 text-[var(--text-muted)]">{o.itemCount}</td>
-                <td className="px-3 py-2.5 text-right font-semibold tabular-nums text-[var(--text)]">{formatMoney(o.total)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Section>
-  );
-}
-
-function DataTable({ columns, rows, rank }: { columns: string[]; rows: string[][]; rank?: boolean }) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[480px] text-left text-sm">
-        <thead className="text-xs uppercase tracking-wide text-[var(--text-dim)]">
-          <tr>{columns.map((c, i) => <th key={c + i} className={`px-3 py-2 font-medium ${i === columns.length - 1 ? "text-right" : ""}`}>{c}</th>)}</tr>
-        </thead>
-        <tbody>
-          {rows.map((row, ri) => (
-            <tr key={ri} className="border-t border-[var(--border)]">
-              {row.map((cell, ci) => {
-                const isLast = ci === row.length - 1;
-                const align = isLast ? "text-right font-semibold tabular-nums text-[var(--text)]" : "text-[var(--text)]";
-                return (
-                  <td key={ci} className={`px-3 py-2.5 ${ci === 0 && rank ? "font-medium" : ""} ${align}`}>
-                    {ci === 0 && rank ? <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--gold)]/15 text-[10px] font-bold text-[var(--gold-dim)]">{ri + 1}</span> : null}
-                    {cell}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function Empty({ text = "No data for this period." }: { text?: string }) {
-  return <p className="rounded-xl border border-dashed border-[var(--border)] px-3 py-8 text-center text-sm text-[var(--text-muted)]">{text}</p>;
-}
-
-/** Group a filtered order list by business date for charting. */
-function aggregateOrdersByDate(orders: ReportResponse["recentOrders"]): { label: string; count: number }[] {
-  const map = new Map<string, number>();
-  for (const o of orders) {
-    const key = format(new Date(o.createdAt), "yyyy-MM-dd");
-    map.set(key, (map.get(key) ?? 0) + 1);
-  }
-  return [...map.entries()]
-    .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-    .map(([key, count]) => ({ label: format(new Date(key + "T00:00:00"), "d MMM"), count }));
-}
-
-function InfoNote({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <p className={`rounded-xl border border-[var(--gold)]/30 bg-[var(--gold)]/10 px-4 py-3 text-sm text-[var(--text-muted)] ${className}`}>{children}</p>;
-}
-
-// ---------- Export builder ----------
-
-function buildExport(view: ViewKey, sub: string, data: ReportResponse): { columns: ExportColumn[]; rows: ExportRow[]; meta: { label: string; value: string }[] } | null {
-  const s = data.summary;
-  const meta = [
-    { label: "Branch", value: data.restaurant },
-    { label: "Period", value: `${data.from} → ${data.to}` },
-  ];
-  const col = (key: string, label: string): ExportColumn => ({ key, label });
-
-  if (view === "sales") {
-    if (sub === "hourly") return { meta, columns: [col("hour", "Hour"), col("orders", "Orders"), col("revenue", "Revenue")], rows: data.hourly.map((h) => ({ hour: `${h.hour}:00`, orders: h.orders, revenue: h.revenue })) };
-    if (sub === "type") return { meta, columns: [col("type", "Order Type"), col("count", "Orders"), col("revenue", "Revenue")], rows: data.byType.map((t) => ({ type: t.label, count: t.count, revenue: t.revenue })) };
-    if (sub === "payment") return { meta, columns: [col("method", "Method"), col("count", "Orders"), col("revenue", "Revenue")], rows: data.byPayment.map((p) => ({ method: p.method, count: p.count, revenue: p.revenue })) };
-    if (sub === "branch") return { meta, columns: [col("name", "Branch"), col("count", "Orders"), col("revenue", "Revenue")], rows: data.byBranch.map((b) => ({ name: b.name, count: b.count, revenue: b.revenue })) };
-    if (sub === "cashier") return { meta, columns: [col("name", "Staff"), col("role", "Role"), col("count", "Orders"), col("revenue", "Revenue")], rows: data.byCashier.map((c) => ({ name: c.name, role: c.role, count: c.count, revenue: c.revenue })) };
-    if (sub === "grossnet") return { meta, columns: [col("metric", "Metric"), col("value", "Amount")], rows: [{ metric: "Gross Sales", value: s.grossSales }, { metric: "Net Sales", value: s.netSales }, { metric: "Est. GST", value: s.taxEstimate }] };
-    return { meta, columns: [col("date", "Date"), col("orders", "Orders"), col("revenue", "Revenue")], rows: data.daily.map((d) => ({ date: d.date, orders: d.orders, revenue: d.revenue })) };
-  }
-
-  if (view === "orders") {
-    if (sub === "bydate") return { meta, columns: [col("date", "Date"), col("orders", "Order Count")], rows: data.daily.map((d) => ({ date: d.date, orders: d.orders })) };
-    if (sub === "aov") return { meta, columns: [col("metric", "Metric"), col("value", "Value")], rows: [{ metric: "Total Orders", value: s.totalOrders }, { metric: "Sold Orders", value: s.completedOrders }, { metric: "Avg Order Value", value: s.averageOrderValue }, { metric: "Revenue", value: s.netSales }] };
-    let list = data.recentOrders;
-    if (sub === "completed") list = list.filter((o) => o.status === "COMPLETED" || o.status === "REPORTED");
-    if (sub === "pending") list = list.filter((o) => o.status !== "COMPLETED" && o.status !== "REPORTED" && o.status !== "CANCELLED");
-    if (sub === "cancelled") list = list.filter((o) => o.status === "CANCELLED");
-    if (sub === "refunded") list = list.filter((o) => o.status === "REFUNDED");
-    if (sub === "dinein") list = list.filter((o) => o.orderType === "DINE_IN");
-    if (sub === "takeaway") list = list.filter((o) => o.orderType === "TAKE_AWAY");
-    if (sub === "delivery") list = list.filter((o) => o.orderType === "DELIVERY");
-    // Order-level exports always carry the full Order / Customer / Table / Status / Items / Total columns.
-    return {
-      meta: [...meta, { label: "Orders in view", value: String(list.length) }],
-      columns: [
-        col("order", "Order"),
-        col("customer", "Customer"),
-        col("table", "Table"),
-        col("status", "Status"),
-        col("items", "Items"),
-        col("total", "Total"),
-      ],
-      rows: list.map((o) => ({
-        order: `#${o.orderNumber}`,
-        customer: o.customerName,
-        table: o.tableNumber == null ? "—" : `T${String(o.tableNumber).padStart(2, "0")}`,
-        status: statusLabel(o.status),
-        items: o.itemCount,
-        total: o.total,
-      })),
-    };
-  }
-
-  if (view === "menu") {
-    if (sub === "category") return { meta, columns: [col("name", "Category"), col("quantity", "Qty Sold"), col("revenue", "Revenue")], rows: data.categories.map((c) => ({ name: c.name, quantity: c.quantity, revenue: c.revenue })) };
-    if (sub === "addons") return { meta, columns: [col("name", "Add-on"), col("quantity", "Qty"), col("revenue", "Revenue")], rows: data.addons.map((a) => ({ name: a.name, quantity: a.quantity, revenue: a.revenue })) };
-    if (sub === "combos") return { meta, columns: [col("name", "Combo"), col("category", "Category"), col("quantity", "Qty"), col("revenue", "Revenue")], rows: data.combos.map((p) => ({ name: p.name, category: p.category, quantity: p.quantity, revenue: p.revenue })) };
-    const products = sub === "least" ? data.leastProducts : data.products;
-    return { meta, columns: [col("name", "Item"), col("category", "Category"), col("quantity", "Qty Sold"), col("revenue", "Revenue")], rows: products.map((p) => ({ name: p.name, category: p.category, quantity: p.quantity, revenue: p.revenue })) };
-  }
-
-  if (view === "pnl") {
-    if (sub === "expenses") return { meta, columns: [col("date", "Date"), col("category", "Category"), col("note", "Note"), col("amount", "Amount")], rows: data.expenses.map((e) => ({ date: format(new Date(e.incurredAt), "yyyy-MM-dd"), category: e.category, note: e.note ?? "", amount: e.amount })) };
-    if (sub === "cogs") return { meta, columns: [col("metric", "Metric"), col("value", "Value")], rows: [{ metric: "COGS", value: s.cogs }, { metric: "Food Cost %", value: s.foodCostPct }, { metric: "Gross Profit", value: s.grossProfit }] };
-    if (sub === "product") return { meta, columns: [col("name", "Item"), col("revenue", "Revenue"), col("cost", "Cost"), col("profit", "Profit")], rows: data.products.map((p) => ({ name: p.name, revenue: p.revenue, cost: p.missingCost ? "n/a" : p.cost, profit: p.missingCost ? "n/a" : Math.round((p.revenue - p.cost) * 100) / 100 })) };
-    if (sub === "category") return { meta, columns: [col("name", "Category"), col("revenue", "Revenue"), col("cost", "Cost"), col("profit", "Profit")], rows: data.categories.map((c) => ({ name: c.name, revenue: c.revenue, cost: c.missingCost ? "n/a" : c.cost, profit: c.missingCost ? "n/a" : Math.round((c.revenue - c.cost) * 100) / 100 })) };
-    if (sub === "branch") return { meta, columns: [col("name", "Branch"), col("revenue", "Revenue"), col("cogs", "COGS"), col("expenses", "Expenses"), col("profit", "Net Profit")], rows: data.byBranch.map((b) => ({ name: b.name, revenue: b.revenue, cogs: b.cogs, expenses: b.expenses, profit: b.profit })) };
-    if (sub === "discount") return { meta, columns: [col("metric", "Metric"), col("value", "Value")], rows: [{ metric: "Gross Sales", value: s.grossSales }, { metric: "Discount Impact", value: s.discountNote }] };
-    return { meta, columns: [col("metric", "Metric"), col("value", "Value")], rows: [{ metric: "Net Sales", value: s.netSales }, { metric: "COGS", value: s.cogs }, { metric: "Gross Profit", value: s.grossProfit }, { metric: "Expenses", value: s.expenseTotal }, { metric: "Net Profit", value: s.netProfit }] };
-  }
-
-  return null;
 }

@@ -30,12 +30,17 @@ export async function playOrderChime(): Promise<"played" | "blocked" | "disabled
     const Ctx = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return "blocked";
     const ctx = new Ctx();
+    // A suspended context without a user gesture leaves resume() pending forever,
+    // which would wedge the caller's notification loop.
     if (ctx.state === "suspended") {
-      await ctx.resume();
-    }
-    if (ctx.state !== "running") {
-      await ctx.close();
-      return "blocked";
+      const resumed = await Promise.race([
+        ctx.resume().then(() => true, () => false),
+        new Promise<false>((resolve) => setTimeout(() => resolve(false), 1000)),
+      ]);
+      if (!resumed || (ctx.state as AudioContextState) !== "running") {
+        void ctx.close();
+        return "blocked";
+      }
     }
     const now = ctx.currentTime;
     const notes = [
@@ -63,15 +68,14 @@ export async function playOrderChime(): Promise<"played" | "blocked" | "disabled
   }
 }
 
+/**
+ * Speaks `message` (e.g. "New Order, Walk-in Customer") and falls back to the chime
+ * where speech is unavailable or the browser refuses to start it.
+ */
 export async function announceNewOrder(
-  tableNumber: number | null
+  message: string
 ): Promise<"played" | "blocked" | "disabled"> {
   if (typeof window === "undefined" || !isOrderSoundEnabled()) return "disabled";
-
-  const table = Number.isInteger(tableNumber) && Number(tableNumber) > 0
-    ? ` Table No ${tableNumber}`
-    : " Received";
-  const message = `New Order${table}`;
 
   if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === "undefined") {
     return playOrderChime();

@@ -1,3 +1,5 @@
+import { customerDisplayName, isWalkinCustomer } from "@/lib/utils";
+
 export const GST_RATE = 0.15;
 
 export type ReceiptItem = {
@@ -18,6 +20,8 @@ export type ReceiptOrder = {
   rewardPoints?: number | null;
   /** Snapshot of the redeemed reward name. */
   rewardName?: string | null;
+  /** Staff member assigned to this order at print time, printed as the waiter name. */
+  servedByName?: string | null;
   createdAt: string | Date;
   specialRequest?: string | null;
   table?: { tableNumber: number } | null;
@@ -300,7 +304,7 @@ export function buildReceiptHtml(
         ? "Dine In"
         : order.orderType || "";
 
-  const isWalking = order.customerName === "Walking Customer";
+  const isWalking = isWalkinCustomer(order.customerName);
   const tableLabel =
     !isWalking && order.table ? `Table ${order.table.tableNumber}` : null;
 
@@ -345,7 +349,12 @@ export function buildReceiptHtml(
     <table class="kv">
       <tr><td class="k">Receipt</td><td class="v">${escapeHtml(order.orderNumber)}</td></tr>
       <tr><td class="k">Date</td><td class="v">${escapeHtml(formatDateTime(order.createdAt))}</td></tr>
-      <tr><td class="k">Customer</td><td class="v">${escapeHtml(order.customerName)}</td></tr>
+      <tr><td class="k">Customer</td><td class="v">${escapeHtml(customerDisplayName(order.customerName))}</td></tr>
+      ${
+        order.servedByName
+          ? `<tr><td class="k">Waiter Name</td><td class="v">${escapeHtml(order.servedByName)}</td></tr>`
+          : ""
+      }
       ${typeLabel ? `<tr><td class="k">Type</td><td class="v">${escapeHtml(typeLabel)}</td></tr>` : ""}
       ${tableLabel ? `<tr><td class="k">Table</td><td class="v">${escapeHtml(tableLabel)}</td></tr>` : ""}
     </table>
@@ -416,7 +425,7 @@ export function buildKotHtml(
         ? "Dine In"
         : order.orderType || "";
 
-  const isWalking = order.customerName === "Walking Customer";
+  const isWalking = isWalkinCustomer(order.customerName);
   const tableLabel =
     !isWalking && order.table ? `Table ${order.table.tableNumber}` : null;
 
@@ -449,7 +458,7 @@ export function buildKotHtml(
       <tr><td class="k">Date</td><td class="v">${escapeHtml(formatDateTime(order.createdAt))}</td></tr>
       ${typeLabel ? `<tr><td class="k">Type</td><td class="v">${escapeHtml(typeLabel)}</td></tr>` : ""}
       ${tableLabel ? `<tr><td class="k">Table</td><td class="v">${escapeHtml(tableLabel)}</td></tr>` : ""}
-      <tr><td class="k">Customer</td><td class="v">${escapeHtml(order.customerName)}</td></tr>
+      <tr><td class="k">Customer</td><td class="v">${escapeHtml(customerDisplayName(order.customerName))}</td></tr>
     </table>
 
     <hr class="dash" />
@@ -595,7 +604,7 @@ function printHtmlDocument(html: string): Promise<void> {
   });
 }
 
-/** Print the kitchen ticket first, then the customer bill. No order mutations. */
+/** Print the customer bill first, then the kitchen ticket immediately after. No order mutations. */
 export async function printOrderReceipt(
   order: ReceiptOrder,
   restaurant?: ReceiptRestaurant,
@@ -604,7 +613,29 @@ export async function printOrderReceipt(
   if (typeof window === "undefined") return;
 
   const paperMm = getReceiptPaperWidth();
+  // Resolve the logo before the first dialog opens so the KOT is not delayed by a fetch.
   const logo = await loadLogoDataUri();
+  await printHtmlDocument(buildReceiptHtml(order, restaurant, logo, billingOptions, paperMm));
   await printHtmlDocument(buildKotHtml(order, restaurant, paperMm));
+}
+
+/** Kitchen Order Ticket only — items and quantities, no prices. */
+export async function printKotReceipt(
+  order: ReceiptOrder,
+  restaurant?: ReceiptRestaurant
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  await printHtmlDocument(buildKotHtml(order, restaurant, getReceiptPaperWidth()));
+}
+
+/** Customer bill only, using the totals already stored on the order. */
+export async function printCustomerBill(
+  order: ReceiptOrder,
+  restaurant?: ReceiptRestaurant,
+  billingOptions?: BillingOptions
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const paperMm = getReceiptPaperWidth();
+  const logo = await loadLogoDataUri();
   await printHtmlDocument(buildReceiptHtml(order, restaurant, logo, billingOptions, paperMm));
 }

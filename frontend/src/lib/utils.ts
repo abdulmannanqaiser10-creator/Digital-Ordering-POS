@@ -7,9 +7,29 @@ export const POINTS_PER_ACCEPTED_ORDER = 10;
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   NEW: "New",
-  COMPLETED: "Complete",
+  // Legacy rows still hold COMPLETED; acceptance now lands on REPORTED directly.
+  COMPLETED: "Reported",
   REPORTED: "Reported",
 };
+
+/**
+ * `Order.customerName` sentinel for counter orders. Both apps write and compare this
+ * exact string, so it stays as-is in the database while the UI says "Walk-in Customer".
+ */
+export const WALKIN_CUSTOMER_NAME = "Walking Customer";
+
+export const WALKIN_CUSTOMER_LABEL = "Walk-in Customer";
+
+/** True for counter orders, tolerant of the renamed display value. */
+export function isWalkinCustomer(name: string | null | undefined): boolean {
+  const value = (name ?? "").trim().toLowerCase().replace(/[\s_]+/g, " ");
+  return value === "walking customer" || value === "walk-in customer" || value === "walkin customer";
+}
+
+/** Label shown on screens and receipts for the persisted counter-order sentinel. */
+export function customerDisplayName(name: string | null | undefined): string {
+  return isWalkinCustomer(name) ? WALKIN_CUSTOMER_LABEL : (name ?? "");
+}
 
 /**
  * `Order.status` is a plain String column, so rows written before this collapse can still
@@ -41,10 +61,10 @@ export function isReportedOrder(status: string): boolean {
   return status === "COMPLETED" || status === "REPORTED";
 }
 
-/** Next allowed status in the kitchen flow, or null if already completed/reported */
+/** Next allowed status in the kitchen flow, or null if already accepted/reported */
 export function nextStatus(current: string): OrderStatus | null {
-  if (normalizeOrderStatus(current) === "NEW") return "COMPLETED";
-  // Complete -> Reported is the explicit Save-to-Reports action, never an advance.
+  // Accepting a new order reports it in one step; there is no separate save-to-reports action.
+  if (normalizeOrderStatus(current) === "NEW") return "REPORTED";
   return null;
 }
 

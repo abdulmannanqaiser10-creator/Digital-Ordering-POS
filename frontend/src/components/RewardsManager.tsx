@@ -127,6 +127,27 @@ const tierClass: Record<string, string> = {
   Gold: "bg-amber-100 text-amber-800",
 };
 
+type DeletableKind = "reward" | "transaction" | "member";
+
+const deleteCopy: Record<DeletableKind, { title: string; effect: string; done: string }> = {
+  reward: {
+    title: "Remove reward?",
+    effect: " will no longer be offered. Points already earned or redeemed stay unchanged.",
+    done: "Reward removed.",
+  },
+  transaction: {
+    title: "Remove redemption record?",
+    effect: " will be deleted permanently. The points spent on it return to that member's balance.",
+    done: "Redemption record removed.",
+  },
+  member: {
+    title: "Delete member record?",
+    effect:
+      " loses their loyalty membership and points history. Their orders, printed bills and customer record stay.",
+    done: "Member record deleted.",
+  },
+};
+
 export function RewardsManager({ canManage }: { canManage: boolean }) {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -150,7 +171,7 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
   const [rewardForm, setRewardForm] = useState({ name: "", description: "", pointsCost: "100", active: true });
   const [adjustForm, setAdjustForm] = useState({ customerId: "", points: "", direction: 1, reason: "" });
   const [redemptionKey, setRedemptionKey] = useState("");
-  const [pendingDelete, setPendingDelete] = useState<{ kind: "reward"; id: string; name: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ kind: DeletableKind; id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
   const load = useCallback(async () => {
@@ -386,7 +407,7 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: `${pendingDelete.kind}-delete`, id: pendingDelete.id }),
       });
-      toast.success("Reward removed.");
+      toast.success(deleteCopy[pendingDelete.kind].done);
       setPendingDelete(null);
       await load();
     } catch (err) {
@@ -416,7 +437,7 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
   const selectedReward = data.rewards.find((reward) => reward.id === selectedRewardId);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {error && (
         <p role="alert" className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-4 py-3 text-sm text-[var(--danger)]">
           {error}
@@ -427,82 +448,107 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
           <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-[var(--gold-dim)]">
             <span className="h-px w-6 bg-[var(--gold)]" /> Rewards that bring them back
           </p>
-          <h1 className="font-display text-3xl text-[var(--text)] sm:text-4xl">Rewards &amp; Loyalty</h1>
+          <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">Rewards &amp; Loyalty</h1>
           <p className="mt-1 text-sm text-[var(--text-muted)]">Reward your customers. Build lasting relationships.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-muted)]">
+          <span className="hidden rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--text-muted)] lg:inline-flex">
             Based on records through {new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date())}
           </span>
           {canManage && (
-            <button type="button" onClick={() => openForm("program")} className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
+            <button type="button" onClick={() => openForm("program")} className="btn-secondary inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs">
               <Settings2 className="h-4 w-4" /> Edit Program
             </button>
           )}
-          <button type="button" onClick={() => void exportReport()} className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs">
+          <button type="button" onClick={() => void exportReport()} className="btn-secondary inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs">
             <ArrowDownToLine className="h-4 w-4" /> Export Report
           </button>
         </div>
       </header>
 
-      <section className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard icon={Gift} label="Total Rewards Issued" value={data.metrics.totalRewardsIssued.toLocaleString()} accent="gold" hint="redeemed rewards on record" />
         <MetricCard icon={UsersRound} label="Loyal Customers" value={data.metrics.loyalCustomers.toLocaleString()} accent="green" hint="active loyalty memberships" />
         <MetricCard icon={Star} label="Points Redeemed" value={data.metrics.pointsRedeemed.toLocaleString()} accent="purple" hint="points used on redeemed rewards" />
         <MetricCard icon={Tag} label="Avg. Order Value (Loyalty)" value={formatMoney(data.metrics.averageOrderValue)} accent="orange" hint={`${data.metrics.completedLoyaltyOrders.toLocaleString()} completed loyalty orders`} />
       </section>
 
-      <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(300px,0.85fr)]">
-        <section className="card min-w-0 overflow-hidden" id="recent-rewards">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-4 sm:px-5">
-            <h2 className="flex items-center gap-2 font-display text-lg sm:text-xl"><Gift className="h-5 w-5 text-[var(--gold-dim)]" /> Recent Rewards</h2>
-            <label className="relative min-w-[180px] flex-1 sm:max-w-xs">
+      <section className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(290px,0.8fr)]">
+        <section className="card flex min-w-0 flex-col overflow-hidden xl:h-[26rem]" id="recent-rewards">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--gold)]/10 text-[var(--gold-dim)]"><Gift className="h-4 w-4" /></span>
+              <h2 className="truncate font-display text-base font-semibold">Recent Rewards</h2>
+              {data.recentRewards.length > 0 && <span className="shrink-0 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">{visibleRecentRewards.length}</span>}
+            </div>
+            <label className="relative w-full sm:max-w-xs sm:min-w-[190px] sm:w-auto">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-dim)]" />
-              <input value={recentSearch} onChange={(event) => setRecentSearch(event.target.value)} placeholder="Search recent rewards" aria-label="Search recent rewards" className="input-theme w-full rounded-xl py-2 pl-9 pr-3 text-xs" />
+              <input value={recentSearch} onChange={(event) => setRecentSearch(event.target.value)} placeholder="Search customer, reward or status" aria-label="Search recent rewards" className="input-theme h-9 w-full rounded-xl py-2 pl-9 pr-3 text-xs" />
             </label>
           </div>
           {data.recentRewards.length === 0 ? (
-            <div className="px-5 py-12 text-center">
-              <Gift className="mx-auto mb-3 h-8 w-8 text-[var(--text-dim)]" />
+            <div className="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center">
+              <Gift className="mb-2 h-7 w-7 text-[var(--text-dim)]" />
               <p className="font-medium">No reward redemptions yet</p>
               <p className="mt-1 text-sm text-[var(--text-muted)]">Completed redemptions will appear here.</p>
             </div>
+          ) : visibleRecentRewards.length === 0 ? (
+            <p className="flex-1 px-5 py-10 text-center text-sm text-[var(--text-muted)]">No redemptions match “{recentSearch.trim()}”.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-[var(--bg-elevated)] text-xs text-[var(--text-muted)]">
-                  <tr><th className="px-4 py-3 font-medium">Customer</th><th className="px-4 py-3 font-medium">Reward</th><th className="px-4 py-3 font-medium">Points Used</th><th className="px-4 py-3 font-medium">Date &amp; Time</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" /></tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {visibleRecentRewards.map((redemption) => (
-                    <tr key={redemption.id} className="transition hover:bg-[var(--bg-elevated)]/70">
-                      <td className="max-w-40 px-4 py-3 font-medium"><span className="block truncate" title={redemption.customerName}>{redemption.customerName}</span></td>
-                      <td className="max-w-48 px-4 py-3"><span className="block truncate" title={redemption.reward}>{redemption.reward}</span></td>
-                      <td className="whitespace-nowrap px-4 py-3 tabular-nums">{redemption.pointsUsed.toLocaleString()}</td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-[var(--text-muted)]">{dateLabel(redemption.createdAt)}</td>
-                      <td className="px-4 py-3"><span className="whitespace-nowrap rounded-full bg-[var(--success)]/10 px-2.5 py-1 text-xs font-semibold text-[var(--success)]">{redemption.status}</span></td>
-                      <td className="px-4 py-3"><button type="button" onClick={() => void openMember(redemption.customerId)} className="rounded-lg px-2 py-1 text-xs font-semibold text-[var(--gold-dim)] transition hover:bg-[var(--gold)]/10">Details</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {visibleRecentRewards.length === 0 && <p className="px-5 py-6 text-center text-sm text-[var(--text-muted)]">No recent redemptions match that search.</p>}
-            </div>
+            <ul className="grid max-h-[21rem] flex-1 auto-rows-min content-start gap-2.5 overflow-y-auto p-3 sm:grid-cols-2 xl:max-h-none">
+              {visibleRecentRewards.map((redemption) => (
+                <li key={redemption.id} className="flex min-w-0 flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)]/70 p-3 transition hover:border-[var(--gold)]/40 hover:bg-[var(--gold)]/[0.04]">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--gold)]/15 text-[11px] font-bold uppercase text-[var(--gold-dim)]">{redemption.customerName.slice(0, 1)}</span>
+                    <span className="min-w-0 flex-1">
+                      <b className="block truncate text-sm" title={redemption.customerName}>{redemption.customerName}</b>
+                      <small className="mt-0.5 block truncate text-xs text-[var(--text-muted)]" title={redemption.reward}>{redemption.reward}</small>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--gold)]/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--gold-dim)]">{redemption.pointsUsed.toLocaleString()} pts</span>
+                  </div>
+                  <div className="flex min-w-0 items-center justify-between gap-2 border-t border-[var(--border)] pt-2">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-[var(--success)]/10 px-2 py-0.5 text-[10px] font-semibold text-[var(--success)]">{redemption.status}</span>
+                      <small className="truncate text-[10px] text-[var(--text-dim)]">{dateLabel(redemption.createdAt)}</small>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <button type="button" onClick={() => void openMember(redemption.customerId)} className="rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--gold-dim)] transition hover:bg-[var(--gold)]/10">Details</button>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingDelete({
+                              kind: "transaction",
+                              id: redemption.id,
+                              name: `${redemption.customerName} · ${redemption.reward}`,
+                            })
+                          }
+                          aria-label={`Remove ${redemption.customerName} · ${redemption.reward}`}
+                          className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 
-        <aside className="min-w-0">
-          <section className="card flex h-full min-w-0 flex-col overflow-hidden">
+        <aside className="flex min-w-0 flex-col xl:h-[26rem]">
+          <section className="card flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
               <div className="flex min-w-0 items-center gap-2"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--gold)]/10 text-[var(--gold-dim)]"><Gift className="h-4 w-4" /></span><h2 className="truncate font-display text-base font-semibold">Available Rewards</h2>{activeRewards.length > 0 && <span className="shrink-0 rounded-full bg-[var(--bg-soft)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--text-muted)]">{activeRewards.length}</span>}</div>
               {canManage && <button type="button" onClick={() => openForm("reward")} aria-label="Add reward" className="shrink-0 rounded-lg p-1.5 text-[var(--gold-dim)] transition hover:bg-[var(--bg-soft)]"><Plus className="h-4 w-4" /></button>}
             </div>
-            <div className="max-h-[26rem] flex-1 divide-y divide-[var(--border)] overflow-y-auto">
+            <div className="max-h-[21rem] flex-1 divide-y divide-[var(--border)] overflow-y-auto xl:max-h-none">
               {activeRewards.length === 0 ? <p className="px-4 py-6 text-sm text-[var(--text-muted)]">No active rewards have been configured.</p> : activeRewards.map((reward) => (
-                <div key={reward.id} className="flex min-h-[88px] min-w-0 items-center gap-3 px-4 py-3 transition hover:bg-[var(--bg-elevated)]/70">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--gold)]/10 text-[var(--gold-dim)]"><Gift className="h-4 w-4" /></span>
-                  <span className="min-w-0 flex-1"><b className="block line-clamp-1 text-sm">{reward.name}</b><small className="mt-0.5 block line-clamp-2 text-xs text-[var(--text-muted)]">{reward.description || `${reward.pointsCost.toLocaleString()} points to redeem`}</small></span>
-                  <div className="flex shrink-0 flex-col items-end gap-1.5"><span className="whitespace-nowrap rounded-full bg-[var(--gold)]/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--gold-dim)]">{reward.pointsCost.toLocaleString()} pts</span><div className="flex items-center gap-1"><button type="button" onClick={() => openForm("redeem", undefined, reward)} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-[var(--gold-dim)] transition hover:bg-[var(--gold)]/10">Redeem</button>{canManage && <button type="button" onClick={() => openForm("reward", undefined, reward)} aria-label={`Edit ${reward.name}`} className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-soft)] hover:text-[var(--text)]"><Pencil className="h-3.5 w-3.5" /></button>}{canManage && <button type="button" onClick={() => setPendingDelete({ kind: "reward", id: reward.id, name: reward.name })} aria-label={`Remove ${reward.name}`} className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"><Trash2 className="h-3.5 w-3.5" /></button>}</div></div>
+                <div key={reward.id} className="flex min-w-0 items-center gap-3 px-4 py-2.5 transition hover:bg-[var(--bg-elevated)]/70">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--gold)]/10 text-[var(--gold-dim)]"><Gift className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1"><b className="block truncate text-sm" title={reward.name}>{reward.name}</b><small className="mt-0.5 block truncate text-xs text-[var(--text-muted)]" title={reward.description || `${reward.pointsCost.toLocaleString()} points to redeem`}>{reward.description || `${reward.pointsCost.toLocaleString()} points to redeem`}</small></span>
+                  <div className="flex shrink-0 flex-col items-end gap-1"><span className="whitespace-nowrap rounded-full bg-[var(--gold)]/10 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-[var(--gold-dim)]">{reward.pointsCost.toLocaleString()} pts</span><div className="flex items-center gap-1"><button type="button" onClick={() => openForm("redeem", undefined, reward)} className="rounded-lg px-2 py-1 text-[10px] font-semibold text-[var(--gold-dim)] transition hover:bg-[var(--gold)]/10">Redeem</button>{canManage && <button type="button" onClick={() => openForm("reward", undefined, reward)} aria-label={`Edit ${reward.name}`} className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--bg-soft)] hover:text-[var(--text)]"><Pencil className="h-3.5 w-3.5" /></button>}{canManage && <button type="button" onClick={() => setPendingDelete({ kind: "reward", id: reward.id, name: reward.name })} aria-label={`Remove ${reward.name}`} className="rounded-lg p-1 text-[var(--text-muted)] transition hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"><Trash2 className="h-3.5 w-3.5" /></button>}</div></div>
                 </div>
               ))}
             </div>
@@ -510,19 +556,19 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
         </aside>
       </section>
 
-      <section className="grid items-stretch gap-5 lg:grid-cols-2">
-        <section className="card flex flex-col overflow-hidden">
-          <div className="border-b border-[var(--border)] px-4 py-4 sm:px-5">
+      <section className="grid items-stretch gap-4 lg:grid-cols-2">
+        <section className="card flex min-h-0 flex-col overflow-hidden lg:h-[24rem]">
+          <div className="border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
             <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--gold)]/10 text-[var(--gold-dim)]"><UsersRound className="h-5 w-5" /></span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--gold)]/10 text-[var(--gold-dim)]"><UsersRound className="h-4.5 w-4.5" /></span>
               <div className="min-w-0">
-                <h2 className="font-display text-lg font-semibold">Loyalty Members</h2>
-                <p className="mt-1 break-words text-xs text-[var(--text-muted)]">{data.program.name} · {POINTS_PER_ACCEPTED_ORDER} points per accepted order</p>
-                <p className="mt-0.5 line-clamp-2 text-xs text-[var(--text-dim)]">{data.program.description}</p>
+                <h2 className="font-display text-base font-semibold">Loyalty Members</h2>
+                <p className="mt-0.5 break-words text-xs text-[var(--text-muted)]">{data.program.name} · {POINTS_PER_ACCEPTED_ORDER} points per accepted order</p>
+                <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-dim)]">{data.program.description}</p>
               </div>
             </div>
           </div>
-          <div className="grid grid-cols-[minmax(96px,128px)_minmax(0,1fr)] items-center gap-4 p-4 sm:p-5">
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(96px,128px)_minmax(0,1fr)] items-center gap-4 p-4 sm:p-5">
             <div
               className="relative mx-auto grid aspect-square w-full max-w-32 place-items-center rounded-full"
               style={{
@@ -545,25 +591,25 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
           </div>
         </section>
 
-        <section className="card flex flex-col overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-4">
-            <h2 className="flex items-center gap-2 font-display text-lg"><Award className="h-5 w-5 text-[var(--gold-dim)]" /> Top Members</h2>
+        <section className="card flex min-h-0 flex-col overflow-hidden lg:h-[24rem]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3.5">
+            <h2 className="flex items-center gap-2 font-display text-base font-semibold"><Award className="h-4.5 w-4.5 text-[var(--gold-dim)]" /> Top Members</h2>
             <select
               aria-label="Top member ranking period"
               value={topPeriod}
               onChange={(event) => setTopPeriod(event.target.value as "all" | "7d" | "month")}
-              className="input-theme min-w-0 rounded-lg px-2 py-1.5 text-[10px]"
+              className="input-theme h-8 min-w-0 rounded-lg px-2 py-1.5 text-[10px]"
             >
               <option value="all">Current balance</option>
               <option value="7d">Last 7 days</option>
               <option value="month">This month</option>
             </select>
           </div>
-          <div className="grid flex-1 content-start gap-2 p-3">
+          <div className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto p-3">
             {data.topMembers.length === 0 ? (
               <p className="px-2 py-6 text-center text-sm text-[var(--text-muted)]">No loyalty members yet.</p>
             ) : data.topMembers.map((member, index) => (
-              <button key={member.id} type="button" onClick={() => void openMember(member.id)} className="flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-left transition hover:border-[var(--gold)]/40 hover:bg-[var(--gold)]/[0.04]">
+              <button key={member.id} type="button" onClick={() => void openMember(member.id)} className="flex w-full min-w-0 items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2.5 text-left transition hover:border-[var(--gold)]/40 hover:bg-[var(--gold)]/[0.04]">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--gold)]/15 text-xs font-bold text-[var(--gold-dim)]">{index + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex min-w-0 items-center gap-1.5"><b className="truncate text-sm">{member.name}</b><span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${tierClass[member.tier] ?? "bg-[var(--bg-soft)] text-[var(--text-muted)]"}`}>{member.tier}</span></span>
@@ -579,16 +625,16 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
       </section>
 
       <section className="card overflow-hidden" id="loyalty-members">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
-          <div><h2 className="font-display text-xl">Loyalty Members</h2><p className="text-xs text-[var(--text-muted)]">Registered customer accounts ranked by current points balance.</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3.5 sm:px-5">
+          <div><h2 className="font-display text-lg font-semibold">Member Records</h2><p className="text-xs text-[var(--text-muted)]">Registered customer accounts ranked by current points balance.</p></div>
           <div className="flex items-center gap-2">
             <span className="text-xs text-[var(--text-muted)]">{data.membersTotal.toLocaleString()} member records</span>
-            <button type="button" onClick={() => openForm("adjust")} className="btn-secondary inline-flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs">
+            <button type="button" onClick={() => openForm("adjust")} className="btn-secondary inline-flex h-9 items-center gap-2 rounded-xl px-3 text-xs">
               <Award className="h-4 w-4" /> Manage Points
             </button>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 border-b border-[var(--border)] p-4">
+        <div className="flex flex-wrap gap-2 border-b border-[var(--border)] px-4 py-3">
           <label className="relative min-w-[220px] flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-dim)]" />
             <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search name, email, phone…" className="input-theme w-full rounded-xl py-2 pl-9 pr-3 text-sm" />
@@ -604,19 +650,24 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
           <div className="px-5 py-12 text-center"><UsersRound className="mx-auto mb-3 h-8 w-8 text-[var(--text-dim)]" /><p className="font-medium">No loyalty members found</p><p className="mt-1 text-sm text-[var(--text-muted)]">Customer accounts join loyalty when they first earn or receive points.</p></div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left text-sm">
-              <thead className="bg-[var(--bg-elevated)] text-xs text-[var(--text-muted)]"><tr><th className="px-4 py-3 font-medium">Member</th><th className="px-4 py-3 font-medium">Points</th><th className="px-4 py-3 font-medium">Tier</th><th className="px-4 py-3 font-medium">Completed orders</th><th className="px-4 py-3 font-medium">Total spend</th><th className="px-4 py-3 font-medium">Member since</th><th className="px-4 py-3 font-medium">Status</th><th className="px-4 py-3" /></tr></thead>
+            <table className="w-full min-w-[880px] text-left text-sm">
+              <thead className="bg-[var(--bg-elevated)] text-xs text-[var(--text-muted)]"><tr><th className="px-4 py-2.5 font-medium">Member</th><th className="px-4 py-2.5 font-medium">Points</th><th className="px-4 py-2.5 font-medium">Tier</th><th className="px-4 py-2.5 font-medium">Completed orders</th><th className="px-4 py-2.5 font-medium">Total spend</th><th className="px-4 py-2.5 font-medium">Member since</th><th className="px-4 py-2.5 font-medium">Status</th><th className="px-4 py-2.5 text-right font-medium">Action</th></tr></thead>
               <tbody className="divide-y divide-[var(--border)]">
                 {data.members.map((member) => (
-                  <tr key={member.id}>
-                    <td className="px-4 py-3"><button type="button" onClick={() => void openMember(member.id)} className="text-left"><b className="block hover:text-[var(--gold-dim)]">{member.name}</b><span className="text-xs text-[var(--text-muted)]">{[member.phone, member.email].filter(Boolean).join(" · ") || "No contact details"}</span></button></td>
-                    <td className="px-4 py-3 font-semibold tabular-nums">{member.pointsBalance.toLocaleString()} pts</td>
-                    <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${tierClass[member.tier] ?? ""}`}>{member.tier}</span></td>
-                    <td className="px-4 py-3 tabular-nums">{member.completedOrders.toLocaleString()}</td>
-                    <td className="px-4 py-3 tabular-nums">{formatMoney(member.totalSpent)}</td>
-                    <td className="px-4 py-3 text-xs text-[var(--text-muted)]">{new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(member.joinedAt))}</td>
-                    <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${member.active ? "bg-[var(--success)]/10 text-[var(--success)]" : "bg-[var(--bg-soft)] text-[var(--text-muted)]"}`}>{member.active ? "Active" : "Inactive"}</span></td>
-                    <td className="px-4 py-3"><button type="button" onClick={() => openForm("adjust", member)} className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold hover:border-[var(--gold)]/50">Manage</button></td>
+                  <tr key={member.id} className="transition hover:bg-[var(--bg-elevated)]/70">
+                    <td className="px-4 py-2.5"><button type="button" onClick={() => void openMember(member.id)} className="text-left"><b className="block hover:text-[var(--gold-dim)]">{member.name}</b><span className="text-xs text-[var(--text-muted)]">{[member.phone, member.email].filter(Boolean).join(" · ") || "No contact details"}</span></button></td>
+                    <td className="px-4 py-2.5 font-semibold tabular-nums">{member.pointsBalance.toLocaleString()} pts</td>
+                    <td className="px-4 py-2.5"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${tierClass[member.tier] ?? ""}`}>{member.tier}</span></td>
+                    <td className="px-4 py-2.5 tabular-nums">{member.completedOrders.toLocaleString()}</td>
+                    <td className="px-4 py-2.5 tabular-nums">{formatMoney(member.totalSpent)}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-xs text-[var(--text-muted)]">{new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(member.joinedAt))}</td>
+                    <td className="px-4 py-2.5"><span className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${member.active ? "bg-[var(--success)]/10 text-[var(--success)]" : "bg-[var(--bg-soft)] text-[var(--text-muted)]"}`}>{member.active ? "Active" : "Inactive"}</span></td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <button type="button" onClick={() => openForm("adjust", member)} className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-semibold hover:border-[var(--gold)]/50">Manage</button>
+                        {canManage && <button type="button" onClick={() => setPendingDelete({ kind: "member", id: member.id, name: member.name })} aria-label={`Delete member record for ${member.name}`} className="rounded-lg p-1.5 text-[var(--text-muted)] transition hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"><Trash2 className="h-4 w-4" /></button>}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -672,10 +723,12 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
       {pendingDelete && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-3 sm:p-5" onClick={() => { if (!deleting) setPendingDelete(null); }}>
           <section role="dialog" aria-modal="true" aria-label={`Remove ${pendingDelete.name}`} onClick={(event) => event.stopPropagation()} className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl">
-            <h2 className="font-display text-lg">Remove reward?</h2>
+            <h2 className="font-display text-lg">
+              {deleteCopy[pendingDelete.kind].title}
+            </h2>
             <p className="mt-2 text-sm text-[var(--text-muted)]">
               <b className="text-[var(--text)]">{pendingDelete.name}</b>
-              {" will no longer be offered. Points already earned or redeemed stay unchanged."}
+              {deleteCopy[pendingDelete.kind].effect}
             </p>
             <div className="mt-5 flex gap-2">
               <button type="button" onClick={() => setPendingDelete(null)} disabled={deleting} className="btn-secondary flex-1 rounded-xl px-4 py-2 text-sm disabled:opacity-50">Cancel</button>

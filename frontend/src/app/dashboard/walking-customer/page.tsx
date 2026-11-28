@@ -3,7 +3,7 @@ import { DashboardShell } from "@/components/DashboardShell";
 import { WalkingCustomerManager } from "@/components/WalkingCustomerManager";
 
 export const metadata: Metadata = {
-  title: "Walking Customer",
+  title: "Walk-in Customer",
 };
 
 export default function WalkingCustomerPage() {

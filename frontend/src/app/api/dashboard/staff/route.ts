@@ -32,7 +32,21 @@ export async function GET() {
     orderBy: { createdAt: "asc" },
   });
 
-  return NextResponse.json({ staff: users, currentUserId: session.user.id });
+  // Orders handled = orders printed with that staff member as waiter.
+  const handled = await prisma.order.groupBy({
+    by: ["servedByStaffId"],
+    where: {
+      restaurantId: session.user.restaurantId,
+      servedByStaffId: { not: null },
+    },
+    _count: { _all: true },
+  });
+  const counts = new Map(handled.map((row) => [row.servedByStaffId, row._count._all]));
+
+  return NextResponse.json({
+    staff: users.map((user) => ({ ...user, ordersHandled: counts.get(user.id) ?? 0 })),
+    currentUserId: session.user.id,
+  });
 }
 
 export async function POST(request: Request) {
@@ -83,6 +97,9 @@ export async function PATCH(request: Request) {
 
   if (!id) {
     return NextResponse.json({ error: "id required" }, { status: 400 });
+  }
+  if (name !== undefined && (name.length === 0 || name.length > 100)) {
+    return NextResponse.json({ error: "Name must be 1-100 characters." }, { status: 400 });
   }
   if (role && !ROLES.includes(role as (typeof ROLES)[number])) {
     return NextResponse.json({ error: "Invalid role" }, { status: 400 });

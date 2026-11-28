@@ -6,26 +6,42 @@ import { format } from "date-fns";
 import {
   Archive,
   CheckCircle2,
+  ChefHat,
   ChevronRight,
   ClipboardList,
   Clock3,
   Filter,
   Pencil,
+  Printer,
+  ReceiptText,
   Search,
   Trash2,
   Utensils,
 } from "lucide-react";
 import {
   calcBillingTotals,
+  printKotReceipt,
   printOrderReceipt,
+  printCustomerBill,
   type BillingOptions,
   type ReceiptRestaurant,
 } from "@/lib/printReceipt";
-import { PrintBillingDialog } from "@/components/PrintBillingDialog";
+import { PrintBillingDialog, type PrintWaiterOption } from "@/components/PrintBillingDialog";
 import { toast } from "@/components/ToastProvider";
 import { ErrorBlock } from "@/components/StateBlocks";
 import { ApiError, apiJson } from "@/lib/api";
-import { formatMoney, nextStatus, normalizeOrderStatus, ORDER_STATUSES, STATUS_LABELS, statusLabel } from "@/lib/utils";
+import {
+  customerDisplayName,
+  formatMoney,
+  isReportedOrder,
+  isWalkinCustomer,
+  nextStatus,
+  normalizeOrderStatus,
+  ORDER_STATUSES,
+  STATUS_LABELS,
+  statusLabel,
+  WALKIN_CUSTOMER_LABEL,
+} from "@/lib/utils";
 
 type OrderItem = {
   id: string;
@@ -51,6 +67,8 @@ type Order = {
   discountTotal?: number;
   rewardPoints?: number | null;
   rewardName?: string | null;
+  waiterId?: string | null;
+  servedByName?: string | null;
   createdAt: string;
   table: { tableNumber: number };
   items: OrderItem[];
@@ -176,8 +194,12 @@ export function OrdersBoard() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [restaurantInfo, setRestaurantInfo] = useState<ReceiptRestaurant | null>(null);
+  const [waiters, setWaiters] = useState<PrintWaiterOption[]>([]);
+  const [waitersLoading, setWaitersLoading] = useState(true);
   const [now, setNow] = useState(() => new Date());
-  const [ordersTab, setOrdersTab] = useState<"all" | "new" | "completed" | "reported">("all");
+  const [ordersTab, setOrdersTab] = useState<"all" | "reported">("all");
+  const [printMenu, setPrintMenu] = useState<{ orderId: string; top: number; left: number } | null>(null);
+  const [printingId, setPrintingId] = useState<string | null>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const fetchingRef = useRef(false);
   const orderMutationVersionRef = useRef(0);
@@ -280,18 +302,102 @@ export function OrdersBoard() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [search]);
 
-  async function confirmPrintReceipt(options: BillingOptions) {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiJson<{
+          waiters?: (PrintWaiterOption & { active?: boolean })[];
+        }>("/api/dashboard/waiters?range=all", { cache: "no-store" });
+        if (cancelled) return;
+        setWaiters(
+          (data.waiters ?? [])
+            .filter((waiter) => waiter.active !== false)
+            .map((waiter) => ({ id: waiter.id, name: waiter.name }))
+        );
+      } catch {
+        /* the print dialog blocks until waiter records are available */
+      } finally {
+        if (!cancelled) setWaitersLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function confirmPrintReceipt(options: BillingOptions, waiterId: string) {
     if (!orderToPrint) return;
+    if (!waiterId) {
+      toast.error("Select the assigned waiter before printing.");
+      return;
+    }
     setPrintBusy(true);
     try {
-      await printOrderReceipt(orderToPrint, restaurantInfo ?? undefined, options);
+      // Save the waiter first, then print the returned order so the bill, the order
+      // history and the waiter totals all carry the same name.
+      const data = await apiJson<{ order: Order }>("/api/dashboard/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: orderToPrint.id, waiterId }),
+      });
+      await printOrderReceipt(data.order, restaurantInfo ?? undefined, options);
       setOrderToPrint(null);
+      void fetchAll();
     } catch {
       toast.error("Printing failed. Try again.");
     } finally {
       setPrintBusy(false);
     }
   }
+
+  /**
+   * The print menu is rendered fixed to the viewport because the orders table
+   * lives in an overflow container that would clip an absolutely positioned menu.
+   */
+  function togglePrintMenu(order: Order, anchor: HTMLElement) {
+    if (printMenu?.orderId === order.id) {
+      setPrintMenu(null);
+      return;
+    }
+    const rect = anchor.getBoundingClientRect();
+    const menuWidth = 224;
+    const menuHeight = 104;
+    const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+    const openUpward = rect.bottom + menuHeight + 8 > window.innerHeight;
+    const top = openUpward ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6;
+    setPrintMenu({ orderId: order.id, top, left });
+  }
+
+  async function printOrderDocument(order: Order, kind: "kot" | "bill") {
+    setPrintMenu(null);
+    if (printingId) return;
+    setPrintingId(order.id);
+    try {
+      if (kind === "kot") {
+        await printKotReceipt(order, restaurantInfo ?? undefined);
+        toast.success(`KOT sent to the printer for ${order.orderNumber}.`);
+      } else {
+        await printCustomerBill(order, restaurantInfo ?? undefined);
+        toast.success(`Customer bill sent to the printer for ${order.orderNumber}.`);
+      }
+    } catch {
+      toast.error("Printing failed. Try again.");
+    } finally {
+      setPrintingId(null);
+    }
+  }
+
+  useEffect(() => {
+    if (!printMenu) return;
+    const close = () => setPrintMenu(null);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [printMenu]);
 
   const todayOrders = useMemo(() => {
     const start = new Date();
@@ -334,6 +440,7 @@ export function OrdersBoard() {
         (o.customerPhone ?? "").toLowerCase().includes(q) ||
         (o.customerEmail ?? "").toLowerCase().includes(q) ||
         (o.specialRequest ?? "").toLowerCase().includes(q) ||
+        (o.servedByName ?? "").toLowerCase().includes(q) ||
         String(o.table.tableNumber).includes(q) ||
         o.status.toLowerCase().includes(q) ||
         statusLabel(o.status).toLowerCase().includes(q) ||
@@ -343,10 +450,8 @@ export function OrdersBoard() {
 
   const visibleOrders = useMemo(() => {
     const matchesTab = (status: string) => {
-      const current = normalizeOrderStatus(status);
-      if (ordersTab === "new") return current === "NEW";
-      if (ordersTab === "completed") return current === "COMPLETED" || current === "REPORTED";
-      if (ordersTab === "reported") return current === "REPORTED";
+      // Reported covers every accepted order, including the legacy COMPLETED rows.
+      if (ordersTab === "reported") return isReportedOrder(normalizeOrderStatus(status));
       return true;
     };
     return filtered
@@ -536,28 +641,12 @@ export function OrdersBoard() {
       sub: "Today",
     },
     {
-      label: "New",
-      value: String(counts.NEW ?? 0),
-      icon: Clock3,
-      accent: "#c49a42",
-      iconTone: "bg-[#fff4c9] text-[#a97820]",
-      sub: "Still Open",
-    },
-    {
-      label: "Complete",
-      value: String(completedCount),
-      icon: CheckCircle2,
-      accent: "#378a77",
-      iconTone: "bg-[#d9f7eb] text-[#378a77]",
-      sub: "Served Today",
-    },
-    {
       label: "Reported",
-      value: String(counts.REPORTED ?? 0),
+      value: String(completedCount),
       icon: Archive,
       accent: "#8050a1",
       iconTone: "bg-[#f0e5fa] text-[#8050a1]",
-      sub: "Saved to Reports",
+      sub: "Accepted and in Reports",
     },
   ];
   const activeFilterCount = orderTypeFilter === "ALL" ? 0 : 1;
@@ -568,11 +657,62 @@ export function OrdersBoard() {
         open={!!orderToPrint}
         order={orderToPrint ?? { orderNumber: "", customerName: "", total: 0, createdAt: new Date(), items: [] }}
         busy={printBusy}
+        waiters={waiters}
+        waitersLoading={waitersLoading}
+        initialWaiterId={orderToPrint?.waiterId ?? null}
         onCancel={() => {
           if (!printBusy) setOrderToPrint(null);
         }}
-        onConfirm={(options) => void confirmPrintReceipt(options)}
+        onConfirm={(options, waiterId) => void confirmPrintReceipt(options, waiterId)}
       />
+      {printMenu && (() => {
+        const menuOrder = visibleOrders.find((item) => item.id === printMenu.orderId);
+        if (!menuOrder) return null;
+        return (
+          <>
+            <button
+              type="button"
+              aria-label="Close print options"
+              onClick={() => setPrintMenu(null)}
+              className="fixed inset-0 z-[70] cursor-default"
+            />
+            <div
+              role="menu"
+              aria-label={`Print options for order ${menuOrder.orderNumber}`}
+              className="fixed z-[71] w-56 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-1.5 shadow-2xl"
+              style={{ top: printMenu.top, left: printMenu.left }}
+            >
+              <p className="px-2.5 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--text-dim)]">
+                Print #{menuOrder.orderNumber}
+              </p>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void printOrderDocument(menuOrder, "kot")}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm text-[var(--text)] transition hover:bg-[var(--bg-soft)]"
+              >
+                <ChefHat className="h-4 w-4 shrink-0 text-[var(--gold-dim)]" />
+                <span className="min-w-0">
+                  <b className="block font-medium">KOT</b>
+                  <small className="block text-[11px] text-[var(--text-muted)]">Kitchen ticket, no prices</small>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => void printOrderDocument(menuOrder, "bill")}
+                className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2.5 text-left text-sm text-[var(--text)] transition hover:bg-[var(--bg-soft)]"
+              >
+                <ReceiptText className="h-4 w-4 shrink-0 text-[var(--gold-dim)]" />
+                <span className="min-w-0">
+                  <b className="block font-medium">Customer Bill</b>
+                  <small className="block text-[11px] text-[var(--text-muted)]">Full bill with GST and total</small>
+                </span>
+              </button>
+            </div>
+          </>
+        );
+      })()}
       {orderToDelete && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-2xl">
@@ -585,7 +725,7 @@ export function OrdersBoard() {
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[var(--text-muted)]">Table</span>
                 <span>
-                  {orderToDelete.customerName === "Walking Customer"
+                  {isWalkinCustomer(orderToDelete.customerName)
                     ? "—"
                     : orderToDelete.table.tableNumber}
                 </span>
@@ -625,7 +765,7 @@ export function OrdersBoard() {
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--gold-dim)]">Edit Order</p>
                 <h3 className="text-lg font-semibold text-[var(--text)]">
                   {orderToEdit.orderNumber}
-                  {orderToEdit.customerName !== "Walking Customer" && (
+                  {!isWalkinCustomer(orderToEdit.customerName) && (
                     <span className="ml-2 text-sm font-normal text-[var(--text-muted)]">
                       Table {orderToEdit.table.tableNumber}
                     </span>
@@ -831,7 +971,7 @@ export function OrdersBoard() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2">
         {kpi.map((card) => {
           const Icon = card.icon;
           return (
@@ -859,8 +999,6 @@ export function OrdersBoard() {
             <h2 className="mr-2 font-display text-lg font-bold text-[var(--text)]">Recent Orders</h2>
             {([
               { key: "all", label: "All Orders" },
-              { key: "new", label: "New" },
-              { key: "completed", label: "Complete" },
               { key: "reported", label: "Reported" },
             ] as const).map((tab) => (
               <button
@@ -1014,7 +1152,7 @@ export function OrdersBoard() {
               </thead>
               <tbody>
                 {visibleOrders.map((order) => {
-                  const isWalkingCustomer = order.customerName === "Walking Customer";
+                  const isWalkingCustomer = isWalkinCustomer(order.customerName);
                   const isTakeAway = order.orderType === "TAKE_AWAY" || isWalkingCustomer;
                   const statusStyles: Record<string, string> = {
                     NEW: "bg-[#fff0dc] text-[#9b5719]",
@@ -1043,8 +1181,13 @@ export function OrdersBoard() {
                           {isTakeAway ? "Take Away" : `T${String(order.table.tableNumber).padStart(2, "0")}`}
                         </div>
                         <p className="mt-1 max-w-40 truncate text-xs text-[var(--text-muted)]">
-                          {isWalkingCustomer ? "Guest" : order.customerName}
+                          {isWalkingCustomer ? WALKIN_CUSTOMER_LABEL : order.customerName}
                         </p>
+                        {order.servedByName ? (
+                          <p className="mt-0.5 max-w-40 truncate text-[11px] text-[var(--text-dim)]">
+                            Waiter: {order.servedByName}
+                          </p>
+                        ) : null}
                       </td>
                       <td className="max-w-[260px] px-4 py-4">
                         <p className="truncate text-sm font-medium text-[var(--text)]" title={itemSummary}>
@@ -1097,6 +1240,18 @@ export function OrdersBoard() {
                           <button
                             type="button"
                             disabled={isBusy}
+                            onClick={(event) => togglePrintMenu(order, event.currentTarget)}
+                            aria-label={`Print order ${order.orderNumber}`}
+                            aria-haspopup="menu"
+                            aria-expanded={printMenu?.orderId === order.id}
+                            title="Print KOT or Bill"
+                            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border)] text-[var(--text-muted)] transition hover:border-[var(--gold)] hover:text-[var(--gold-dim)] disabled:opacity-50"
+                          >
+                            <Printer className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
                             onClick={() => void openEditOrder(order)}
                             aria-label={`Edit order ${order.orderNumber}`}
                             title="Edit"
@@ -1143,14 +1298,14 @@ export function OrdersBoard() {
                 #{activeOrder.orderNumber}
               </h2>
               <p className="mt-2 text-sm text-[var(--text-muted)]">
-                {activeOrder.customerName === "Walking Customer"
+                {isWalkinCustomer(activeOrder.customerName)
                   ? "Take Away"
                   : `Table ${String(activeOrder.table.tableNumber).padStart(2, "0")}`}
                 {" · "}
                 {format(new Date(activeOrder.createdAt), "h:mm a")}
               </p>
               <p className="mt-1 break-words text-xs text-[var(--text-dim)]">
-                {activeOrder.customerName === "Walking Customer" ? "Guest" : activeOrder.customerName}
+                {customerDisplayName(activeOrder.customerName)}
               </p>
               <h3 className="mt-4 text-sm font-semibold text-[var(--text)]">Items</h3>
             </div>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/session";
 import { reverseOrderLoyaltyPoints } from "@/lib/loyalty";
+import { isReportedOrder } from "@/lib/utils";
 
 const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "MOBILE_WALLET", "OTHER"] as const;
 const PAYMENT_STATUSES = ["PENDING", "PAID", "REFUNDED", "FAILED"] as const;
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
         order: { select: { id: true, orderNumber: true, customerName: true, total: true } },
       },
     });
-    if (parsed.data.status === "REFUNDED" && linkedOrder?.status === "COMPLETED") {
+    if (parsed.data.status === "REFUNDED" && linkedOrder && isReportedOrder(linkedOrder.status)) {
       await reverseOrderLoyaltyPoints(tx, linkedOrder);
     }
     return created;
@@ -143,7 +144,8 @@ export async function PATCH(request: Request) {
     if (
       nextStatus === "REFUNDED" &&
       existing.status !== "REFUNDED" &&
-      existing.order?.status === "COMPLETED"
+      existing.order &&
+      isReportedOrder(existing.order.status)
     ) {
       await reverseOrderLoyaltyPoints(tx, existing.order);
     }

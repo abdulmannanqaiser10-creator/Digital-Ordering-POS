@@ -41,6 +41,7 @@ model Restaurant {
   loyaltyRewards LoyaltyReward[]
   loyaltyOffers LoyaltyOffer[]
   rewardAccounts RewardAccount[]
+  waiters       Waiter[]
 }
 
 model Customer {
@@ -92,6 +93,23 @@ model User {
   updatedAt    DateTime   @updatedAt
 
   pointsTransactions RewardTransaction[]
+  ordersServed       Order[]
+}
+
+/// Waiters managed in Waiter Management and offered in the bill print dialog.
+model Waiter {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  orders Order[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, active])
 }
 
 model Table {
@@ -191,6 +209,14 @@ model Order {
   rewardPoints    Int?
   /// Snapshot of the redeemed reward name, so bills stay accurate if the catalog changes later.
   rewardName      String?
+  /// Staff member assigned at print time. Nullable: orders saved before this feature have no waiter.
+  servedByStaffId String?
+  /// Name snapshot, so bills and history stay accurate if the staff record changes or is removed.
+  servedByName    String?
+  servedBy        User?      @relation(fields: [servedByStaffId], references: [id], onDelete: SetNull)
+  /// Waiter picked in the print dialog. Deleting the waiter leaves this null but keeps servedByName.
+  waiterId        String?
+  waiter          Waiter?    @relation(fields: [waiterId], references: [id], onDelete: SetNull)
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -202,6 +228,8 @@ model Order {
   @@index([restaurantId, status])
   @@index([restaurantId, createdAt])
   @@index([restaurantId, sessionId])
+  @@index([servedByStaffId])
+  @@index([waiterId])
 }
 
 model Expense {

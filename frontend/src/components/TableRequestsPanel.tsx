@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell, ClipboardList, Phone, Check, WifiOff } from "lucide-react";
 import { toast } from "@/components/ToastProvider";
 import { ApiError, apiJson } from "@/lib/api";
+import { announceNewOrder } from "@/lib/orderSound";
 
 type TableRequest = {
   id: string;
@@ -30,6 +31,12 @@ function requestToastMessage(r: TableRequest) {
     return `Table ${r.tableNumber}: ${detail}`;
   }
   return `Table ${r.tableNumber}: ${kind}`;
+}
+
+/** Spoken alert for a fresh request, e.g. "Table No. 1 needs a waiter". */
+function requestVoiceMessage(r: TableRequest) {
+  const need = r.type === "WAITER" ? "a waiter" : r.type === "BILL" ? "a bill" : "attention";
+  return `Table No. ${r.tableNumber} needs ${need}`;
 }
 
 export function TableRequestsPanel({ className = "" }: { className?: string }) {
@@ -67,6 +74,8 @@ export function TableRequestsPanel({ className = "" }: { className?: string }) {
           knownIds.current.add(item.id);
           setHasNew(true);
           toast.info(requestToastMessage(item));
+          // Same voice channel as new orders, so Profile → Printer Settings mutes both.
+          void announceNewOrder(requestVoiceMessage(item));
         }
       }
     } catch {

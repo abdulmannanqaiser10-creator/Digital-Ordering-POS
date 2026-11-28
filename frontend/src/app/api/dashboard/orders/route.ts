@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateOrderNumber } from "@/lib/orders";
 import { requireStaff } from "@/lib/session";
-import { nextStatus, ORDER_STATUSES, statusLabel } from "@/lib/utils";
+import { isReportedOrder, nextStatus, ORDER_STATUSES, statusLabel, WALKIN_CUSTOMER_NAME } from "@/lib/utils";
 import { awardLoyaltyPoints, reverseOrderLoyaltyPoints } from "@/lib/loyalty";
 
 class InsufficientStockError extends Error {
@@ -14,13 +14,30 @@ class InsufficientStockError extends Error {
 
 class AmbiguousCustomerPhoneError extends Error {}
 
+class InvalidWaiterError extends Error {}
+
 /** A stored reward discount survives item edits — re-deriving it from items alone would restore the full price. */
 function totalAfterDiscount(items: { subtotal: number }[], discountTotal: number) {
   return Math.max(0, items.reduce((sum, item) => sum + item.subtotal, 0) - discountTotal);
 }
 
 /**
- * Create a walking-customer order from existing menu item(s).
+ * Resolve the waiter picked in the print dialog. Only waiters of the logged-in
+ * restaurant can be linked, so another tenant's id cannot be injected from the client.
+ */
+async function resolveWaiter(restaurantId: string, waiterId: unknown) {
+  if (waiterId == null || waiterId === "") return null;
+  if (typeof waiterId !== "string") throw new InvalidWaiterError();
+  const waiter = await prisma.waiter.findFirst({
+    where: { id: waiterId, restaurantId },
+    select: { id: true, name: true },
+  });
+  if (!waiter) throw new InvalidWaiterError();
+  return waiter;
+}
+
+/**
+ * Create a walk-in customer order from existing menu item(s).
  * Supports single item `{ menuItemId, quantity }` or cart `{ items: [{ menuItemId, quantity }] }`.
  * Uses existing order/item pricing fields — does not alter table-based order flow.
  */
@@ -36,7 +53,7 @@ export async function POST(request: Request) {
 
     if (!walkingCustomer) {
       return NextResponse.json(
-        { error: "Only walking-customer order creation is supported here" },
+        { error: "Only walk-in customer order creation is supported here" },
         { status: 400 }
       );
     }
@@ -128,6 +145,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Discount must be a number." }, { status: 400 });
     }
     const total = Math.max(0, grossTotal - discountTotal);
+    const waiter = await resolveWaiter(restaurant.id, body.waiterId);
 
     const table = await prisma.table.findFirst({
       where: { restaurantId: restaurant.id },
@@ -135,7 +153,7 @@ export async function POST(request: Request) {
     });
     if (!table) {
       return NextResponse.json(
-        { error: "Create at least one table before taking walking-customer orders" },
+        { error: "Create at least one table before taking walk-in customer orders" },
         { status: 400 }
       );
     }
@@ -196,13 +214,15 @@ export async function POST(request: Request) {
                 tableId: table.id,
                 orderNumber,
                 customerId: customer?.id ?? null,
-                customerName: customer?.name ?? (customerName || "Walking Customer"),
+                customerName: customer?.name ?? (customerName || WALKIN_CUSTOMER_NAME),
                 orderType: "TAKE_AWAY",
                 status: saveToReports ? "REPORTED" : "NEW",
                 total,
                 discountTotal,
                 rewardPoints,
                 rewardName,
+                servedByName: waiter?.name ?? null,
+                waiterId: waiter?.id ?? null,
                 items: {
                   create: orderItems,
                 },
@@ -247,7 +267,13 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    console.error("Create walking order error:", error);
+    if (error instanceof InvalidWaiterError) {
+      return NextResponse.json(
+        { error: "Choose a valid waiter for this order." },
+        { status: 400 }
+      );
+    }
+    console.error("Create walk-in order error:", error);
     return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
   }
 }
@@ -308,6 +334,7 @@ export async function PATCH(request: Request) {
       orderId,
       status,
       advance,
+      waiterId,
       customerName,
       customerPhone,
       customerEmail,
@@ -319,6 +346,7 @@ export async function PATCH(request: Request) {
       orderId?: string;
       status?: string;
       advance?: boolean;
+      waiterId?: string | null;
       customerName?: string;
       customerPhone?: string;
       customerEmail?: string;
@@ -446,6 +474,11 @@ export async function PATCH(request: Request) {
     if (customerPhone !== undefined) data.customerPhone = customerPhone || null;
     if (customerEmail !== undefined) data.customerEmail = customerEmail || null;
     if (specialRequest !== undefined) data.specialRequest = specialRequest || null;
+    if (waiterId !== undefined) {
+      const waiter = await resolveWaiter(session.user.restaurantId, waiterId);
+      data.waiterId = waiter?.id ?? null;
+      data.servedByName = waiter?.name ?? null;
+    }
 
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: "No fields to update" }, { status: 400 });
@@ -475,7 +508,7 @@ export async function PATCH(request: Request) {
           include: { items: true, table: true },
         });
       }
-      if (newStatus === "COMPLETED" && order.status !== "COMPLETED") {
+      if (newStatus && isReportedOrder(newStatus) && !isReportedOrder(order.status)) {
         await awardLoyaltyPoints(tx, nextOrder);
       }
       return nextOrder;
@@ -490,6 +523,12 @@ export async function PATCH(request: Request) {
 
     return NextResponse.json({ order: updated });
   } catch (error) {
+    if (error instanceof InvalidWaiterError) {
+      return NextResponse.json(
+        { error: "Choose a valid waiter for this order." },
+        { status: 400 }
+      );
+    }
     console.error("Update order error:", error);
     return NextResponse.json({ error: "Failed to update order" }, { status: 500 });
   }
@@ -520,7 +559,7 @@ export async function DELETE(request: Request) {
   }
 
   await prisma.$transaction(async (tx) => {
-    if (order.status === "COMPLETED") {
+    if (isReportedOrder(order.status)) {
       await reverseOrderLoyaltyPoints(tx, order, "cancellation");
     }
     await tx.order.delete({ where: { id: order.id } });

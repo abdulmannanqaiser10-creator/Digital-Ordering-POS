@@ -15,5 +15,5 @@
     "db:studio": "npm run db:studio --workspace=frontend",
     "db:reset": "npm run db:reset --workspace=frontend"
   },
-  "description": "Staff dashboard moved out of `restaurantorder`. Customer home + digital menu stay in `restaurantorder`."
+  "description": "Lexcore Solutions POS — staff dashboard, walk-in ordering, and embedded digital menu."
 }

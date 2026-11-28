@@ -2,6 +2,7 @@ import { auth, signOut } from "@/lib/auth";
 import Image from "next/image";
 import { TableRequestsPanel } from "@/components/TableRequestsPanel";
 import { OrderNotifications } from "@/components/OrderNotifications";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import {
   DashboardMobileNav,
   DashboardSidebar,
@@ -29,8 +30,10 @@ export async function DashboardShell({
           {userName.slice(0, 1).toUpperCase()}
         </span>
         <div className="min-w-0 leading-tight">
-          <p className="truncate text-sm font-medium text-[var(--text)]">{userName}</p>
-          <p className="truncate text-[10px] text-[var(--text-dim)]">{roleLabel}</p>
+          <p className="truncate text-sm font-semibold text-[var(--text)]">{userName}</p>
+          <p className="truncate text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--text-dim)]">
+            {roleLabel}
+          </p>
         </div>
       </div>
       <OrderNotifications />
@@ -77,7 +80,7 @@ export async function DashboardShell({
           <DashboardMobileNav active={active} />
         </div>
 
-        <main className="dashboard-main min-w-0 flex-1 p-4 sm:p-6">{children}</main>
+        <main className="dashboard-main min-w-0 flex-1 p-4 sm:p-6 lg:p-7">{children}</main>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev -p 3001",
     "build": "prisma generate && next build",
+    "db:bootstrap": "tsx scripts/bootstrap-lexcore.ts",
     "start": "next start -p 3001",
     "lint": "eslint",
     "db:push": "prisma db push",
@@ -26,6 +27,7 @@
     "qrcode": "^1.5.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "recharts": "^2.15.0",
     "xlsx": "^0.18.5",
     "xlsx-js-style": "^1.2.0",
     "zod": "^4.4.3"

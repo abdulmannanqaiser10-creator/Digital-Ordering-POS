@@ -78,7 +78,7 @@ export function DashboardSidebar({
   useEffect(() => {
     document.documentElement.style.setProperty(
       "--dashboard-sidebar-width",
-      collapsed ? "72px" : "240px"
+      collapsed ? "84px" : "268px"
     );
   }, [collapsed]);
 
@@ -110,13 +110,13 @@ export function DashboardSidebar({
     <aside
       className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] backdrop-blur-2xl lg:flex ${
         ready ? "transition-[width] duration-200 ease-out" : ""
-      } ${collapsed ? "w-[72px]" : "w-[240px]"}`}
+      } ${collapsed ? "w-[84px]" : "w-[268px]"}`}
       data-collapsed={collapsed}
       aria-label="Main navigation"
     >
       <div
-        className={`flex items-center border-b border-[var(--border)] py-4 ${
-          collapsed ? "flex-col gap-2 px-2" : "gap-3 px-3"
+        className={`flex items-center border-b border-white/10 py-4 ${
+          collapsed ? "flex-col gap-2 px-2" : "gap-3 px-3.5"
         }`}
       >
         <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[var(--gold)]/40 bg-[var(--bg)] shadow-[var(--shadow)]">
@@ -156,7 +156,7 @@ export function DashboardSidebar({
 
       <nav
         className={`flex-1 space-y-0.5 overflow-y-auto overflow-x-hidden py-3 ${
-          collapsed ? "px-1.5" : "px-2"
+          collapsed ? "px-1.5" : "px-2.5"
         }`}
       >
         {nav.map((item) => {
@@ -170,7 +170,7 @@ export function DashboardSidebar({
               title={collapsed ? item.label : undefined}
               aria-label={item.label}
               aria-current={isActive ? "page" : undefined}
-              className={`relative flex items-center rounded-lg text-sm transition ${
+              className={`group relative flex items-center rounded-xl text-[13px] transition duration-200 ${
                 collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
               } ${
                 isActive
@@ -190,6 +190,15 @@ export function DashboardSidebar({
           );
         })}
       </nav>
+
+      {!collapsed && (
+        <div className="border-t border-white/10 p-3.5">
+          <div className="rounded-xl border border-[var(--gold)]/20 bg-white/[0.04] px-3 py-2.5 backdrop-blur-sm">
+            <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">Enterprise POS</p>
+            <p className="mt-1 text-xs font-medium text-[var(--gold-champagne)]/90">Lexcore Solutions</p>
+          </div>
+        </div>
+      )}
     </aside>
   );
 }

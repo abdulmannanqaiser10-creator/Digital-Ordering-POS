@@ -3,6 +3,7 @@ import Image from "next/image";
 type BrandLogoProps = {
   size?: "sm" | "md" | "lg" | "hero";
   showWordmark?: boolean;
+  onDark?: boolean;
   className?: string;
 };
 
@@ -16,6 +17,7 @@ const sizes = {
 export function BrandLogo({
   size = "md",
   showWordmark = false,
+  onDark = false,
   className = "",
 }: BrandLogoProps) {
   const s = sizes[size];

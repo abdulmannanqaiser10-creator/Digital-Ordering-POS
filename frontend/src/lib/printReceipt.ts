@@ -135,12 +135,14 @@ function orderSubtotal(order: ReceiptOrder): number {
 
 export type ReceiptPaperWidth = 58 | 80;
 
-const PAPER_STORAGE_KEY = "4am-receipt-paper-mm";
+const PAPER_STORAGE_KEY = "lex-receipt-paper-mm";
+const LEGACY_PAPER_STORAGE_KEY = "4am-receipt-paper-mm";
 
 export function getReceiptPaperWidth(): ReceiptPaperWidth {
   if (typeof window === "undefined") return 58;
   try {
-    const raw = localStorage.getItem(PAPER_STORAGE_KEY);
+    const raw =
+      localStorage.getItem(PAPER_STORAGE_KEY) ?? localStorage.getItem(LEGACY_PAPER_STORAGE_KEY);
     if (raw === "80") return 80;
   } catch {
     /* ignore */

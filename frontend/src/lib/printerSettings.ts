@@ -18,7 +18,8 @@ export type PrinterSettings = {
   soundEnabled: boolean;
 };
 
-const STORAGE_KEY = "4am-printer-settings";
+const STORAGE_KEY = "lex-printer-settings";
+const LEGACY_STORAGE_KEY = "4am-printer-settings";
 
 export const DEFAULT_PRINTER_SETTINGS: PrinterSettings = {
   name: "Counter receipt printer",
@@ -38,7 +39,8 @@ export const DEFAULT_PRINTER_SETTINGS: PrinterSettings = {
 export function loadPrinterSettings(): PrinterSettings {
   if (typeof window === "undefined") return { ...DEFAULT_PRINTER_SETTINGS };
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ?? localStorage.getItem(LEGACY_STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<PrinterSettings>) : {};
     const paperWidth = parsed.paperWidth === 80 ? 80 : getReceiptPaperWidth();
     return {

@@ -84,7 +84,7 @@ export function LoginForm() {
         disabled={loading}
         className="w-full rounded-xl bg-[var(--gold)] py-3.5 text-sm font-bold uppercase tracking-wider text-[var(--on-gold)] transition hover:brightness-105 disabled:opacity-60"
       >
-        {loading ? "Signing in…" : "Sign in"}
+        {loading ? "Authenticating…" : "Login"}
       </button>
     </form>
   );

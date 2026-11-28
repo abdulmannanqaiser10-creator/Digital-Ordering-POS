@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  DollarSign,
   Filter,
   Pencil,
   Printer,
@@ -416,6 +417,11 @@ export function OrdersBoard() {
     return map;
   }, [todayOrders]);
 
+  const todayRevenue = useMemo(
+    () => todayOrders.reduce((sum, o) => sum + o.total, 0),
+    [todayOrders]
+  );
+
   const pendingOrders = useMemo(
     () =>
       orders
@@ -640,6 +646,24 @@ export function OrdersBoard() {
       accent: "var(--gold)",
       iconTone: "bg-[var(--gold)]/15 text-[var(--gold-bright)]",
       sub: "Today",
+    },
+    {
+      label: "Today's Revenue",
+      value: formatMoney(todayRevenue),
+      icon: DollarSign,
+      accent: "#12224F",
+      iconTone: "bg-[#E8EEFA] text-[#12224F]",
+      wash: "from-[#eef2fb] to-white",
+      sub: "From today's orders",
+    },
+    {
+      label: "Active / New",
+      value: `${pendingOrders.length} / ${newTodayCount}`,
+      icon: ChefHat,
+      accent: "#1FAFC6",
+      iconTone: "bg-[#E4F7FA] text-[#158A9C]",
+      wash: "from-[#eefafc] to-white",
+      sub: "In queue · awaiting today",
     },
     {
       label: "Reported",
@@ -945,10 +969,10 @@ export function OrdersBoard() {
           </p>
         </div>
 
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] px-4 py-3 shadow-[var(--shadow)]">
+        <div className="ui-card flex items-center justify-between gap-3 px-4 py-3.5">
           <div>
-            <p className="text-xs text-[var(--text-muted)]">{format(now, "EEE, d MMM yyyy")}</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--text)] sm:text-3xl">
+            <p className="text-xs font-medium text-[var(--text-muted)]">{format(now, "EEE, d MMM yyyy")}</p>
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--navy)] sm:text-3xl">
               {format(now, "hh:mm a")}
             </p>
           </div>
@@ -964,7 +988,7 @@ export function OrdersBoard() {
           </div>
           <Image
             src="/logo.png"
-            alt={`${restaurantName} logo`}
+            alt="Lexcore Solutions"
             width={64}
             height={64}
             className="h-14 w-14 shrink-0 rounded-xl bg-[var(--bg)] object-contain p-0.5"
@@ -972,15 +996,15 @@ export function OrdersBoard() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpi.map((card) => {
           const Icon = card.icon;
           return (
             <article
               key={card.label}
-              className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow)]"
+              className={`ui-card ui-card-accent overflow-hidden bg-gradient-to-br ${card.wash} p-5`}
             >
-              <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center justify-between gap-3 pl-2">
                 <span className={`flex h-12 w-12 items-center justify-center rounded-2xl ${card.iconTone}`}>
                   <Icon className="h-5 w-5" />
                 </span>
@@ -997,7 +1021,7 @@ export function OrdersBoard() {
       <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-[var(--shadow)]">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-elevated)]/80 px-4 py-4 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="mr-2 font-display text-lg font-bold text-[var(--text)]">Recent Orders</h2>
+            <h2 className="mr-2 font-display text-lg font-bold text-[var(--navy)]">Recent Orders</h2>
             {([
               { key: "all", label: "All Orders" },
               { key: "reported", label: "Reported" },
@@ -1007,7 +1031,7 @@ export function OrdersBoard() {
                 type="button"
                 onClick={() => setOrdersTab(tab.key)}
                 aria-pressed={ordersTab === tab.key}
-                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
                   ordersTab === tab.key
                     ? "bg-[var(--gold)] text-[var(--on-gold)] shadow-sm"
                     : "bg-[var(--bg-card)] text-[var(--text-muted)] hover:bg-[var(--bg-soft)]"

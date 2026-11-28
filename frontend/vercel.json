@@ -2,5 +2,5 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
   "installCommand": "npm install",
-  "buildCommand": "prisma generate && prisma db push --skip-generate && npx tsx scripts/bootstrap-lexcore.ts && next build"
+  "buildCommand": "prisma generate && npx tsx scripts/bootstrap-lexcore.ts && next build"
 }

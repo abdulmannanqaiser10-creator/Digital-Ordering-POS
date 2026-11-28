@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding 4AM demo data...");
+  console.log("Seeding Cafe Foodizo demo data...");
 
   // Clean existing data for a clean demo
   await prisma.orderItem.deleteMany();
@@ -17,14 +17,14 @@ async function main() {
 
   const passwordHash = await bcrypt.hash("password123", 10);
 
-  const fouram = await prisma.restaurant.create({
+  const foodizo = await prisma.restaurant.create({
     data: {
-      name: "4AM",
-      slug: "4am",
-      logo: "https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=200&h=200&fit=crop",
+      name: "Cafe Foodizo",
+      slug: "foodizo",
+      logo: "/logo.png",
       coverImage:
         "https://images.unsplash.com/photo-1558030006-450675393462?w=1400&h=700&fit=crop",
-      description: "Modern cafe & restaurant — barista-crafted coffee, fresh brews, and house favorites.",
+      description: "Café Foodizo — We Cook With Passion. Premium café dining and digital ordering.",
       phone: "+92 300 1234567",
       whatsapp: "+923001234567",
       address: "12 Gourmet Avenue, City Center",
@@ -47,11 +47,11 @@ async function main() {
 
   await prisma.user.create({
     data: {
-      email: "admin@4am.com",
+      email: "admin@foodizo.com",
       passwordHash,
       name: "Admin",
       role: "ADMIN",
-      restaurantId: fouram.id,
+      restaurantId: foodizo.id,
     },
   });
 
@@ -59,9 +59,9 @@ async function main() {
   for (let n = 1; n <= 12; n++) {
     await prisma.table.create({
       data: {
-        restaurantId: fouram.id,
+        restaurantId: foodizo.id,
         tableNumber: n,
-        uniqueCode: `4am-t${n}-${Math.random().toString(36).slice(2, 8)}`,
+        uniqueCode: `foodizo-t${n}-${Math.random().toString(36).slice(2, 8)}`,
         active: true,
       },
     });
@@ -207,7 +207,7 @@ async function main() {
   for (const cat of categories) {
     const category = await prisma.menuCategory.create({
       data: {
-        restaurantId: fouram.id,
+        restaurantId: foodizo.id,
         name: cat.name,
         sortOrder: sort++,
       },
@@ -215,7 +215,7 @@ async function main() {
     for (const item of cat.items) {
       await prisma.menuItem.create({
         data: {
-          restaurantId: fouram.id,
+          restaurantId: foodizo.id,
           categoryId: category.id,
           name: item.name,
           description: item.description,

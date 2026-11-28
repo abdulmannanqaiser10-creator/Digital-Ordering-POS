@@ -68,6 +68,13 @@ export function nextStatus(current: string): OrderStatus | null {
   return null;
 }
 
+/** Statuses a customer may still modify via the table ordering flow. */
+export const EDITABLE_CUSTOMER_STATUSES = ["NEW", "ACCEPTED"] as const;
+
+export function isCustomerEditable(status: string): boolean {
+  return (EDITABLE_CUSTOMER_STATUSES as readonly string[]).includes(status);
+}
+
 export function formatMoney(amount: number): string {
   return `Rs. ${new Intl.NumberFormat("en-PK").format(Math.round(amount))}`;
 }

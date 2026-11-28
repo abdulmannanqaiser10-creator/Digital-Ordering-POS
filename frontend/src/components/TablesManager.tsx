@@ -18,8 +18,9 @@ type MenuState = { table: TableRow; top: number; left: number } | null;
 
 export function TablesManager() {
   const [tables, setTables] = useState<TableRow[]>([]);
-  const [slug, setSlug] = useState("");
   const [tableNumber, setTableNumber] = useState("");
+  /** Cafe Foodizo floor plan — only four tables are shown in the POS UI. */
+  const DISPLAY_TABLE_LIMIT = 4;
   const [origin, setOrigin] = useState("");
   const [menu, setMenu] = useState<MenuState>(null);
   const [qr, setQr] = useState<{ table: TableRow; dataUrl: string | null; error: boolean } | null>(null);
@@ -36,7 +37,6 @@ export function TablesManager() {
         { cache: "no-store" }
       );
       setTables(data.tables ?? []);
-      setSlug(data.slug ?? "");
       setError(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Could not load tables.");
@@ -49,8 +49,12 @@ export function TablesManager() {
   useEffect(() => {
     const timer = setTimeout(() => {
       void load();
-      // NFC/QR must open the Digital Menu app directly (not the CRM host).
-      const menuBase = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
+      // Same POS host serves /lex/t/N — prefer APP_URL, then SITE_URL, then window origin.
+      const menuBase = (
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        window.location.origin
+      ).replace(/\/$/, "");
       setOrigin(menuBase);
     }, 0);
     return () => clearTimeout(timer);
@@ -83,7 +87,7 @@ export function TablesManager() {
   }
 
   function tableUrl(n: number) {
-    return `${origin}/r/${slug}/t/${n}`;
+    return `${origin}/lex/t/${n}`;
   }
 
   async function createTable(e: React.FormEvent) {
@@ -137,7 +141,7 @@ export function TablesManager() {
     if (!qr?.dataUrl) return;
     const a = document.createElement("a");
     a.href = qr.dataUrl;
-    a.download = `4am-table-${qr.table.tableNumber}-qr.png`;
+    a.download = `foodizo-table-${qr.table.tableNumber}-qr.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -152,7 +156,7 @@ export function TablesManager() {
     }
     w.document.write(`<!doctype html><html><head><title>Table ${qr.table.tableNumber} QR</title>
       <style>body{font-family:Arial,sans-serif;text-align:center;padding:24px}img{width:280px;height:280px}h2{margin:8px 0 4px}p{color:#555;margin:0 0 16px;word-break:break-all;font-size:12px}</style>
-      </head><body><h2>4am Coffee · Table ${qr.table.tableNumber}</h2><img src="${qr.dataUrl}" alt="Table ${qr.table.tableNumber} QR"/><p>${tableUrl(qr.table.tableNumber)}</p>
+      </head><body><h2>Cafe Foodizo · Table ${qr.table.tableNumber}</h2><img src="${qr.dataUrl}" alt="Table ${qr.table.tableNumber} QR"/><p>${tableUrl(qr.table.tableNumber)}</p>
       <script>window.onload=function(){window.print()}</script></body></html>`);
     w.document.close();
   }
@@ -161,6 +165,10 @@ export function TablesManager() {
     const rect = el.getBoundingClientRect();
     setMenu({ table, top: rect.bottom + 6, left: Math.min(rect.left, window.innerWidth - 220) });
   }
+
+  const visibleTables = [...tables]
+    .sort((a, b) => a.tableNumber - b.tableNumber)
+    .slice(0, DISPLAY_TABLE_LIMIT);
 
   if (loading) return <LoadingBlock label="Loading tables…" />;
 
@@ -173,29 +181,31 @@ export function TablesManager() {
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--text)]">Tables</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
-          Each table has a URL for NFC cards and QR codes. Click a table to copy its link, open the menu, or generate a QR code.
+          Four dining tables with menu URLs for NFC cards and QR codes.
         </p>
       </div>
 
-      <form onSubmit={createTable} className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-[var(--shadow)]">
-        <input
-          type="number"
-          min={1}
-          required
-          value={tableNumber}
-          onChange={(e) => setTableNumber(e.target.value)}
-          placeholder="Table number"
-          aria-label="New table number"
-          className="input-theme w-40 rounded-xl px-3 py-2 text-sm"
-        />
-        <button
-          type="submit"
-          disabled={creating || !tableNumber.trim()}
-          className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" /> {creating ? "Creating…" : "Create table"}
-        </button>
-      </form>
+      {visibleTables.length < DISPLAY_TABLE_LIMIT && (
+        <form onSubmit={createTable} className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4 shadow-[var(--shadow)]">
+          <input
+            type="number"
+            min={1}
+            required
+            value={tableNumber}
+            onChange={(e) => setTableNumber(e.target.value)}
+            placeholder="Table number"
+            aria-label="New table number"
+            className="input-theme w-40 rounded-xl px-3 py-2 text-sm"
+          />
+          <button
+            type="submit"
+            disabled={creating || !tableNumber.trim()}
+            className="btn-primary inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" /> {creating ? "Creating…" : "Create table"}
+          </button>
+        </form>
+      )}
 
       {error && tables.length > 0 && (
         <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/[0.06] px-3 py-2 text-xs text-[var(--danger)]">
@@ -203,14 +213,14 @@ export function TablesManager() {
         </div>
       )}
 
-      {tables.length === 0 ? (
+      {visibleTables.length === 0 ? (
         <EmptyBlock
           title="No tables yet"
           hint="Create a table above to get a menu URL for its NFC card and QR code."
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {tables.map((t) => (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {visibleTables.map((t) => (
             <div key={t.id} className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow)] transition hover:border-[var(--gold)]">
               <div className="flex items-center justify-between">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--gold)]/15 text-[var(--gold-dim)]">
@@ -258,7 +268,7 @@ export function TablesManager() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex aspect-square items-center justify-center rounded-xl border border-[var(--border)] bg-white p-3">
+            <div className="flex aspect-square items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--bg)] p-3">
               {qr.error ? (
                 <p className="px-4 text-center text-sm text-[var(--danger)]">Could not generate the QR code.</p>
               ) : qr.dataUrl ? (

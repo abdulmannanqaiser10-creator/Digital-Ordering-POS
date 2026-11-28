@@ -46,10 +46,10 @@ const PERIODS: { key: PeriodMode; label: string }[] = [
 ];
 
 const VIEWS: { key: Exclude<ViewKey, "home">; label: string; desc: string; icon: typeof BarChart3; tone: string }[] = [
-  { key: "sales", label: "Sales Report", desc: "Revenue, order types, payments & gross vs net.", icon: TrendingUp, tone: "bg-[#fff0dc] text-[#a97850]" },
-  { key: "orders", label: "Order Report", desc: "Order counts by status, type & average value.", icon: ClipboardList, tone: "bg-[#fff4c9] text-[#a97820]" },
-  { key: "menu", label: "Menu Report", desc: "Best & least sellers, categories, add-ons, combos.", icon: ReceiptText, tone: "bg-[#d9f7eb] text-[#378a77]" },
-  { key: "pnl", label: "Profit & Loss", desc: "Gross/net profit, COGS, food cost & expenses.", icon: Coins, tone: "bg-[#f0e5fa] text-[#8050a1]" },
+  { key: "sales", label: "Sales Report", desc: "Revenue, order types, payments & gross vs net.", icon: TrendingUp, tone: "bg-[var(--gold)]/15 text-[var(--gold-bright)]" },
+  { key: "orders", label: "Order Report", desc: "Order counts by status, type & average value.", icon: ClipboardList, tone: "bg-[var(--champagne)]/15 text-[var(--champagne)]" },
+  { key: "menu", label: "Menu Report", desc: "Best & least sellers, categories, add-ons, combos.", icon: ReceiptText, tone: "bg-[var(--success)]/15 text-[var(--success)]" },
+  { key: "pnl", label: "Profit & Loss", desc: "Gross/net profit, COGS, food cost & expenses.", icon: Coins, tone: "bg-[var(--gold-dim)]/20 text-[var(--gold-dim)]" },
 ];
 
 const SALES_SUBS = [
@@ -266,7 +266,7 @@ function OrdersTable({ orders }: { orders: ReportResponse["recentOrders"] }) {
           <tbody>
             {orders.slice(0, 300).map((o) => (
               <tr key={o.id} className="border-t border-[var(--border)]">
-                <td className="px-3 py-2.5 font-display font-bold text-[#94613b]">#{o.orderNumber}</td>
+                <td className="px-3 py-2.5 font-display font-bold text-[var(--gold-bright)]">#{o.orderNumber}</td>
                 <td className="px-3 py-2.5 text-[var(--text-muted)]">{bizStamp(o.createdAt)}</td>
                 <td className="px-3 py-2.5 text-[var(--text)]">
                   {o.customerName}
@@ -490,7 +490,7 @@ export function ReportsManager() {
   function doExcel() {
     if (!data || !exportSpec) return;
     exportWorkbook({
-      filename: `4am-reports-${view}-${sub}-${data.from}_to_${data.to}`,
+      filename: `foodizo-reports-${view}-${sub}-${data.from}_to_${data.to}`,
       sheets: exportSpec.sheets,
     });
     toast.success(`Excel exported — ${exportSpec.sheets.length} sheets.`);
@@ -501,7 +501,7 @@ export function ReportsManager() {
     // PDF prints the active sub-report (falling back to the Summary sheet).
     const sheet = exportSpec.sheets[1] ?? exportSpec.sheets[0];
     exportPdf({
-      title: `4am Coffee — ${activeLabel}`,
+      title: `Cafe Foodizo — ${activeLabel}`,
       subtitle: `${data.restaurant} · ${data.from} to ${data.to} (${data.timezone})`,
       meta: exportSpec.meta,
       columns: sheet.columns,
@@ -706,7 +706,7 @@ export function ReportsManager() {
                 key={p.key}
                 type="button"
                 onClick={() => setPeriod(p.key)}
-                className={`rounded-lg px-3 py-1.5 font-medium transition ${p.key === period ? "bg-[var(--gold)] text-white" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
+                className={`rounded-lg px-3 py-1.5 font-medium transition ${p.key === period ? "bg-[var(--gold)] text-[var(--on-gold)]" : "text-[var(--text-muted)] hover:text-[var(--text)]"}`}
               >
                 {p.label}
               </button>
@@ -778,7 +778,7 @@ export function ReportsManager() {
             type="button"
             onClick={() => setSub(s.key)}
             aria-pressed={sub === s.key}
-            className={`rounded-full px-4 py-2 text-sm font-medium transition ${sub === s.key ? "bg-[#bd5b13] text-white shadow-sm" : "border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:border-[var(--gold)]"}`}
+            className={`rounded-full px-4 py-2 text-sm font-medium transition ${sub === s.key ? "bg-[var(--gold)] text-[var(--on-gold)] shadow-sm" : "border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:border-[var(--gold)]"}`}
           >
             {s.label}
           </button>

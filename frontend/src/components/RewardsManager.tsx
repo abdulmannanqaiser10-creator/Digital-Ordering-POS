@@ -104,7 +104,7 @@ type MemberDetails = Member & {
 type FormMode = "program" | "reward" | "adjust" | "redeem";
 
 const EMPTY_PROGRAM: Program = {
-  name: "4AM Rewards",
+  name: "Cafe Foodizo Rewards",
   description: `Earn ${POINTS_PER_ACCEPTED_ORDER} points when the restaurant accepts your order.`,
   pointsPerCurrency: 1,
   silverTierPoints: 1000,
@@ -122,9 +122,9 @@ const dateLabel = (value: string) =>
   }).format(new Date(value));
 
 const tierClass: Record<string, string> = {
-  Bronze: "bg-orange-100 text-orange-800",
-  Silver: "bg-slate-200 text-slate-700",
-  Gold: "bg-amber-100 text-amber-800",
+  Bronze: "bg-[var(--gold-dim)]/20 text-[var(--gold-dim)]",
+  Silver: "bg-[var(--text-muted)]/20 text-[var(--text)]",
+  Gold: "bg-[var(--gold)]/20 text-[var(--gold-bright)]",
 };
 
 type DeletableKind = "reward" | "transaction" | "member";
@@ -389,7 +389,7 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "4am-loyalty-report.csv";
+      link.download = "foodizo-loyalty-report.csv";
       link.click();
       URL.revokeObjectURL(url);
       toast.success("Loyalty report exported.");
@@ -580,9 +580,9 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
               </div>
             </div>
             <div className="min-w-0 space-y-3 text-xs">
-              <TierCount label="Bronze" count={data.tierCounts.bronze} color="bg-orange-500" />
-              <TierCount label="Silver" count={data.tierCounts.silver} color="bg-slate-400" />
-              <TierCount label="Gold" count={data.tierCounts.gold} color="bg-amber-500" />
+              <TierCount label="Bronze" count={data.tierCounts.bronze} color="bg-[var(--gold-dim)]" />
+              <TierCount label="Silver" count={data.tierCounts.silver} color="bg-[var(--text-muted)]" />
+              <TierCount label="Gold" count={data.tierCounts.gold} color="bg-[var(--gold)]" />
             </div>
           </div>
           <div className="mt-auto grid grid-cols-2 border-t border-[var(--border)] text-center">
@@ -743,10 +743,10 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
 
 function MetricCard({ icon: Icon, label, value, accent, hint }: { icon: typeof Gift; label: string; value: string; accent: string; hint: string }) {
   const colors: Record<string, string> = {
-    gold: "bg-amber-100 text-amber-800",
-    green: "bg-emerald-100 text-emerald-800",
-    purple: "bg-purple-100 text-purple-800",
-    orange: "bg-orange-100 text-orange-800",
+    gold: "bg-[var(--gold)]/15 text-[var(--gold-bright)]",
+    green: "bg-[var(--success)]/15 text-[var(--success)]",
+    purple: "bg-[var(--gold-dim)]/20 text-[var(--champagne)]",
+    orange: "bg-[var(--orange)]/15 text-[var(--orange)]",
   };
   return <article className="card flex items-start gap-3 p-4 sm:p-5"><span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${colors[accent]}`}><Icon className="h-5 w-5" /></span><div className="min-w-0"><p className="text-xs text-[var(--text-muted)]">{label}</p><b className="mt-1 block truncate font-display text-2xl tabular-nums">{value}</b><small className="mt-1 block text-[10px] text-[var(--text-dim)]">{hint}</small></div></article>;
 }

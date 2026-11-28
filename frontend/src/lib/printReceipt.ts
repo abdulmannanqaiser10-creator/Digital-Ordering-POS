@@ -403,7 +403,7 @@ export function buildReceiptHtml(
     <p class="thanks">THANK YOU</p>
 
     <div class="lx">
-      <p class="lx-text">POWERED BY <strong>LEXCORE</strong> SOLUTIONS</p>
+      <p class="lx-text">POWERED BY <strong>CAFE FOODIZO</strong></p>
     </div>
 
     <div class="feed"></div>
@@ -478,7 +478,7 @@ export function buildKotHtml(
 }
 
 /**
- * Inline the 4AM logo as a data URI. A data URI guarantees the print window
+ * Inline the Cafe Foodizo logo as a data URI. A data URI guarantees the print window
  * never shows a missing-image box, and it loads synchronously enough that the
  * logo is always present on the printed receipt.
  */
@@ -604,7 +604,10 @@ function printHtmlDocument(html: string): Promise<void> {
   });
 }
 
-/** Print the customer bill first, then the kitchen ticket immediately after. No order mutations. */
+/**
+ * Print the customer bill first, then the kitchen ticket immediately after.
+ * Browser print only — never creates orders, never calls APIs, never syncs to other systems.
+ */
 export async function printOrderReceipt(
   order: ReceiptOrder,
   restaurant?: ReceiptRestaurant,
@@ -619,7 +622,7 @@ export async function printOrderReceipt(
   await printHtmlDocument(buildKotHtml(order, restaurant, paperMm));
 }
 
-/** Kitchen Order Ticket only — items and quantities, no prices. */
+/** Kitchen Order Ticket only — items and quantities, no prices. No API / no order create. */
 export async function printKotReceipt(
   order: ReceiptOrder,
   restaurant?: ReceiptRestaurant
@@ -628,7 +631,7 @@ export async function printKotReceipt(
   await printHtmlDocument(buildKotHtml(order, restaurant, getReceiptPaperWidth()));
 }
 
-/** Customer bill only, using the totals already stored on the order. */
+/** Customer bill only, using the totals already stored on the order. No API / no order create. */
 export async function printCustomerBill(
   order: ReceiptOrder,
   restaurant?: ReceiptRestaurant,
@@ -638,4 +641,84 @@ export async function printCustomerBill(
   const paperMm = getReceiptPaperWidth();
   const logo = await loadLogoDataUri();
   await printHtmlDocument(buildReceiptHtml(order, restaurant, logo, billingOptions, paperMm));
+}
+
+export type ReservationReceipt = {
+  id: string;
+  customerName: string;
+  customerPhone: string;
+  reservedAt: string | Date;
+  totalAmount: number;
+  advancePayment: number;
+  remainingPayment: number;
+  items: ReceiptItem[];
+};
+
+export function buildReservationReceiptHtml(
+  reservation: ReservationReceipt,
+  restaurant?: ReceiptRestaurant,
+  logoSrc?: string | null,
+  paperMm: ReceiptPaperWidth = 58
+): string {
+  const brand = restaurant?.name?.trim() || "Cafe Foodizo";
+  const logo = logoSrc ? `<img class="logo" src="${logoSrc}" alt="" />` : "";
+  const rows = reservation.items
+    .map(
+      (i) => `<tr>
+        <td class="item">${escapeHtml(i.itemName)}<span class="unit">@ ${formatReceiptMoney(i.unitPrice)}</span></td>
+        <td class="n qty">${i.quantity}</td>
+        <td class="n amt">${formatReceiptMoney(i.subtotal)}</td>
+      </tr>`
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Reservation ${escapeHtml(reservation.id.slice(-8).toUpperCase())}</title>
+  <style>${receiptStyle(paperMm)}</style>
+</head>
+<body>
+  <div class="receipt">
+    ${logo}
+    <p class="r-name">${escapeHtml(brand)}</p>
+    <p class="r-sub">WE COOK WITH PASSION · RESERVATION</p>
+    <hr class="dash" />
+    <table class="kv">
+      <tr><td class="k">Guest</td><td class="v">${escapeHtml(reservation.customerName)}</td></tr>
+      <tr><td class="k">Phone</td><td class="v">${escapeHtml(reservation.customerPhone)}</td></tr>
+      <tr><td class="k">Reserved</td><td class="v">${escapeHtml(formatDateTime(reservation.reservedAt))}</td></tr>
+      ${restaurant?.phone ? `<tr><td class="k">Cafe</td><td class="v">${escapeHtml(restaurant.phone)}</td></tr>` : ""}
+      ${restaurant?.address ? `<tr><td class="k">Addr</td><td class="v">${escapeHtml(restaurant.address)}</td></tr>` : ""}
+    </table>
+    <hr class="dash" />
+    <table class="items">
+      <thead><tr><th>Item</th><th class="n qty">Qty</th><th class="n amt">Amt</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <hr class="dash" />
+    <table class="totals">
+      <tr><td class="l">TOTAL</td><td class="r">${formatReceiptMoney(reservation.totalAmount)}</td></tr>
+      <tr><td class="l">Advance paid</td><td class="r">${formatReceiptMoney(reservation.advancePayment)}</td></tr>
+      <tr class="grand"><td class="l">REMAINING</td><td class="r">${formatReceiptMoney(reservation.remainingPayment)}</td></tr>
+    </table>
+    <p class="thanks">THANK YOU</p>
+    <div class="lx"><p class="lx-text">POWERED BY <strong>CAFE FOODIZO</strong></p></div>
+    <div class="feed"></div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function printReservationReceipt(
+  reservation: ReservationReceipt,
+  restaurant?: ReceiptRestaurant
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const paperMm = getReceiptPaperWidth();
+  const logo = await loadLogoDataUri();
+  await printHtmlDocument(
+    buildReservationReceiptHtml(reservation, restaurant, logo, paperMm)
+  );
 }

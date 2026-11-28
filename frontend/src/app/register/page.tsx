@@ -15,9 +15,9 @@ export default function RegisterPage() {
       <div className="relative w-full max-w-md">
         <Link href="/" className="mb-8 flex flex-col items-center text-center">
           <BrandLogo size="hero" />
-          <span className="font-display mt-3 text-3xl text-[var(--gold-bright)]">4AM</span>
+          <span className="font-display mt-3 text-3xl text-[var(--gold-bright)]">Cafe Foodizo</span>
           <span className="mt-1 text-xs uppercase tracking-[0.25em] text-[var(--text-dim)]">
-            Create your restaurant
+            We Cook With Passion
           </span>
         </Link>
 

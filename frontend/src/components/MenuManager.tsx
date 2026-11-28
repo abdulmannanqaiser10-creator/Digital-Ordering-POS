@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Gift, ImagePlus } from "lucide-react";
+import { ImagePlus } from "lucide-react";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/ToastProvider";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/StateBlocks";
@@ -29,13 +29,6 @@ type CategoriesPayload = {
   categories?: Category[];
 };
 
-type LoyaltyReward = {
-  id: string;
-  name: string;
-  description: string | null;
-  pointsCost: number;
-};
-
 const emptyItem = {
   name: "",
   description: "",
@@ -47,14 +40,11 @@ const emptyItem = {
 
 export function MenuManager() {
   const [categories, setCategories] = useState<Category[]>([]);
-  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
   const [itemForm, setItemForm] = useState(emptyItem);
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rewardsLoading, setRewardsLoading] = useState(true);
-  const [rewardsError, setRewardsError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -87,45 +77,12 @@ export function MenuManager() {
     }
   }, []);
 
-  const loadRewards = useCallback(async () => {
-    try {
-      const data = await apiJson<{ rewards: LoyaltyReward[] }>("/api/dashboard/rewards?catalog=1", {
-        cache: "no-store",
-      });
-      if (!Array.isArray(data.rewards)) {
-        throw new Error("The rewards response did not include its catalog.");
-      }
-      setRewards(data.rewards);
-      setRewardsError(null);
-    } catch (e) {
-      setRewardsError(e instanceof Error ? e.message : "Could not load available rewards.");
-    } finally {
-      setRewardsLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     const timer = setTimeout(() => {
       load();
     }, 0);
     return () => clearTimeout(timer);
   }, [load]);
-
-  useEffect(() => {
-    const refresh = () => {
-      if (document.visibilityState === "visible") void loadRewards();
-    };
-    const timer = window.setTimeout(() => void loadRewards(), 0);
-    const interval = window.setInterval(refresh, 30_000);
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.clearInterval(interval);
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [loadRewards]);
 
   async function renameCategory() {
     if (!catToEdit || !catEditName.trim() || catBusy) return;
@@ -445,52 +402,6 @@ export function MenuManager() {
           Unavailable items are hidden from customers. Use Categories in the sidebar to organize groups.
         </p>
       </div>
-
-      <section className="card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-4 sm:px-5">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--gold)]/10 text-[var(--gold-dim)]">
-              <Gift className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="font-display text-lg font-semibold text-[var(--text)]">Available Rewards</h2>
-              <p className="text-xs text-[var(--text-muted)]">Active rewards from Rewards &amp; Loyalty</p>
-            </div>
-          </div>
-          {!rewardsLoading && !rewardsError && (
-            <span className="rounded-full bg-[var(--bg-soft)] px-3 py-1 text-xs font-semibold tabular-nums text-[var(--text-muted)]">
-              {rewards.length} available
-            </span>
-          )}
-        </div>
-        {rewardsLoading ? (
-          <p className="px-5 py-6 text-sm text-[var(--text-muted)]">Loading rewards…</p>
-        ) : rewardsError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-            <p role="alert" className="text-sm text-[var(--danger)]">{rewardsError}</p>
-            <button type="button" onClick={() => void loadRewards()} className="btn-secondary px-3 py-1.5 text-xs">
-              Retry
-            </button>
-          </div>
-        ) : rewards.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-[var(--text-muted)]">No active rewards have been added yet.</p>
-        ) : (
-          <ul className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
-            {rewards.map((reward) => (
-              <li key={reward.id} className="flex min-w-0 items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
-                <Gift className="mt-0.5 h-4 w-4 shrink-0 text-[var(--gold-dim)]" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[var(--text)]">{reward.name}</p>
-                  {reward.description && <p className="mt-1 line-clamp-2 text-xs text-[var(--text-muted)]">{reward.description}</p>}
-                </div>
-                <span className="shrink-0 rounded-full bg-[var(--gold)]/10 px-2 py-1 text-xs font-semibold tabular-nums text-[var(--gold-dim)]">
-                  {reward.pointsCost.toLocaleString()} pts
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
       {error && (
         <div className="rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/[0.06] px-3 py-2 text-xs text-[var(--danger)]">

@@ -172,29 +172,10 @@ export function ProfileManager() {
           </div>
         </section>
 
-        <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--gold-bright)]">Extra details</h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Optional profile fields.</p>
-          </div>
-          {field("description", "Description", { multiline: true })}
-          {field("logo", "Logo image URL")}
-          {field("coverImage", "Cover image URL")}
-          {field("googleMapsUrl", "Google Maps link")}
-          {field("openingHours", "Opening hours (JSON)", {
-            multiline: true,
-            hint: 'Example: {"mon":"11:00–22:00","tue":"11:00–22:00"}',
-          })}
-          {field("socialLinks", "Social links (JSON)", {
-            multiline: true,
-            hint: 'Example: {"instagram":"https://...","facebook":"https://..."}',
-          })}
-        </section>
-
         <button
           type="submit"
           disabled={saving}
-          className="rounded-xl bg-[var(--gold)] px-5 py-2.5 text-sm font-semibold text-[#101820] transition hover:brightness-110 disabled:opacity-60"
+          className="rounded-xl bg-[var(--gold)] px-5 py-2.5 text-sm font-semibold text-[var(--on-gold)] transition hover:brightness-110 disabled:opacity-60"
         >
           {saving ? "Saving…" : "Save settings"}
         </button>

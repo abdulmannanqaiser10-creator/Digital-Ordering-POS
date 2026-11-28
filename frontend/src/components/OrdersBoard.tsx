@@ -328,22 +328,22 @@ export function OrdersBoard() {
 
   async function confirmPrintReceipt(options: BillingOptions, waiterId: string) {
     if (!orderToPrint) return;
-    if (!waiterId) {
-      toast.error("Select the assigned waiter before printing.");
-      return;
-    }
     setPrintBusy(true);
     try {
-      // Save the waiter first, then print the returned order so the bill, the order
-      // history and the waiter totals all carry the same name.
-      const data = await apiJson<{ order: Order }>("/api/dashboard/orders", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderId: orderToPrint.id, waiterId }),
-      });
-      await printOrderReceipt(data.order, restaurantInfo ?? undefined, options);
+      // Print existing order only — never POST/create. Optional waiter PATCH updates
+      // the same row in place; it does not create or sync a new order elsewhere.
+      let orderForPrint: Order = orderToPrint;
+      if (waiterId) {
+        const data = await apiJson<{ order: Order }>("/api/dashboard/orders", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: orderToPrint.id, waiterId }),
+        });
+        orderForPrint = data.order;
+        void fetchAll();
+      }
+      await printOrderReceipt(orderForPrint, restaurantInfo ?? undefined, options);
       setOrderToPrint(null);
-      void fetchAll();
     } catch {
       toast.error("Printing failed. Try again.");
     } finally {
@@ -369,6 +369,7 @@ export function OrdersBoard() {
     setPrintMenu({ orderId: order.id, top, left });
   }
 
+  /** Print-only path: never creates, duplicates, or sends the order to another system. */
   async function printOrderDocument(order: Order, kind: "kot" | "bill") {
     setPrintMenu(null);
     if (printingId) return;
@@ -630,22 +631,22 @@ export function OrdersBoard() {
   }
 
   const completedCount = (counts.COMPLETED ?? 0) + (counts.REPORTED ?? 0);
-  const restaurantName = restaurantInfo?.name || "4am Coffee";
+  const restaurantName = restaurantInfo?.name || "Cafe Foodizo";
   const kpi = [
     {
       label: "Total Orders",
       value: String(todayOrders.length),
       icon: ClipboardList,
-      accent: "#a97850",
-      iconTone: "bg-[#fff0dc] text-[#a97850]",
+      accent: "var(--gold)",
+      iconTone: "bg-[var(--gold)]/15 text-[var(--gold-bright)]",
       sub: "Today",
     },
     {
       label: "Reported",
       value: String(completedCount),
       icon: Archive,
-      accent: "#8050a1",
-      iconTone: "bg-[#f0e5fa] text-[#8050a1]",
+      accent: "var(--gold-dim)",
+      iconTone: "bg-[var(--gold-dim)]/15 text-[var(--gold-bright)]",
       sub: "Accepted and in Reports",
     },
   ];
@@ -913,7 +914,7 @@ export function OrdersBoard() {
                             type="button"
                             disabled={editBusy}
                             onClick={() => addMenuItem(item.id)}
-                            className="rounded-lg bg-[var(--gold)] px-3 py-1.5 text-[11px] font-bold text-[#241b10] transition hover:brightness-110 disabled:opacity-50"
+                            className="rounded-lg bg-[var(--gold)] px-3 py-1.5 text-[11px] font-bold text-[var(--on-gold)] transition hover:brightness-110 disabled:opacity-50"
                           >
                             Add
                           </button>
@@ -951,22 +952,22 @@ export function OrdersBoard() {
               {format(now, "hh:mm a")}
             </p>
           </div>
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#bd5b13] text-white">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--gold)]/20 text-[var(--gold-bright)]">
             <Clock3 className="h-6 w-6" />
           </span>
         </div>
 
-        <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-gradient-to-r from-[#fff1dc] to-[#f2eafa] px-5 py-3 shadow-[var(--shadow)]">
+        <div className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-[var(--border)] bg-[var(--glass-strong)] px-5 py-3 shadow-[var(--shadow)] backdrop-blur-sm">
           <div className="min-w-0">
             <p className="truncate font-display text-lg font-bold text-[var(--text)]">{restaurantName}</p>
-            <p className="mt-0.5 text-sm text-[var(--text-muted)]">Premium café POS</p>
+            <p className="mt-0.5 text-sm text-[var(--text-muted)]">Cafe Foodizo POS</p>
           </div>
           <Image
             src="/logo.png"
             alt={`${restaurantName} logo`}
             width={64}
             height={64}
-            className="h-14 w-14 shrink-0 rounded-xl object-cover"
+            className="h-14 w-14 shrink-0 rounded-xl bg-[var(--bg)] object-contain p-0.5"
           />
         </div>
       </div>
@@ -987,14 +988,14 @@ export function OrdersBoard() {
               </div>
               <p className="mt-4 text-sm text-[var(--text-muted)]">{card.label}</p>
               <p className="mt-1 text-3xl font-bold leading-none tabular-nums text-[var(--text)]">{card.value}</p>
-              <p className="mt-3 text-sm font-medium text-[#378a77]">{card.sub}</p>
+              <p className="mt-3 text-sm font-medium text-[var(--gold-dim)]">{card.sub}</p>
             </article>
           );
         })}
       </div>
 
       <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] shadow-[var(--shadow)]">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-gradient-to-r from-[#fff5e8] to-[var(--bg-card)] px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--bg-elevated)]/80 px-4 py-4 sm:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="mr-2 font-display text-lg font-bold text-[var(--text)]">Recent Orders</h2>
             {([
@@ -1008,7 +1009,7 @@ export function OrdersBoard() {
                 aria-pressed={ordersTab === tab.key}
                 className={`rounded-full px-4 py-2 text-sm font-medium transition ${
                   ordersTab === tab.key
-                    ? "bg-[#bd5b13] text-white shadow-sm"
+                    ? "bg-[var(--gold)] text-[var(--on-gold)] shadow-sm"
                     : "bg-[var(--bg-card)] text-[var(--text-muted)] hover:bg-[var(--bg-soft)]"
                 }`}
               >
@@ -1155,9 +1156,9 @@ export function OrdersBoard() {
                   const isWalkingCustomer = isWalkinCustomer(order.customerName);
                   const isTakeAway = order.orderType === "TAKE_AWAY" || isWalkingCustomer;
                   const statusStyles: Record<string, string> = {
-                    NEW: "bg-[#fff0dc] text-[#9b5719]",
-                    COMPLETED: "bg-[#d9f7eb] text-[#287765]",
-                    REPORTED: "bg-[#f0e5fa] text-[#70418f]",
+                    NEW: "bg-[var(--gold)]/15 text-[var(--gold-bright)]",
+                    COMPLETED: "bg-[var(--success)]/15 text-[var(--success)]",
+                    REPORTED: "bg-[var(--gold-dim)]/20 text-[var(--champagne)]",
                   };
                   const currentStatus = normalizeOrderStatus(order.status);
                   const statusClass = statusStyles[currentStatus] ?? "bg-[var(--bg-soft)] text-[var(--text-muted)]";
@@ -1173,11 +1174,11 @@ export function OrdersBoard() {
 
                   return (
                     <tr key={order.id} className="border-t border-[var(--border)] transition hover:bg-[var(--bg-elevated)]/70">
-                      <td className="whitespace-nowrap px-5 py-4 font-display font-bold text-[#94613b]">
+                      <td className="whitespace-nowrap px-5 py-4 font-display font-bold text-[var(--gold-bright)]">
                         #{order.orderNumber}
                       </td>
                       <td className="px-4 py-4">
-                        <div className="inline-flex rounded-lg bg-[#fff0dc] px-2.5 py-1 text-xs font-bold text-[#94613b]">
+                        <div className="inline-flex rounded-lg bg-[var(--gold)]/15 px-2.5 py-1 text-xs font-bold text-[var(--gold-bright)]">
                           {isTakeAway ? "Take Away" : `T${String(order.table.tableNumber).padStart(2, "0")}`}
                         </div>
                         <p className="mt-1 max-w-40 truncate text-xs text-[var(--text-muted)]">
@@ -1265,7 +1266,7 @@ export function OrdersBoard() {
                             onClick={() => setOrderToDelete(order)}
                             aria-label={`Delete order ${order.orderNumber}`}
                             title="Delete"
-                            className="flex h-10 items-center gap-1.5 rounded-xl border border-[#e8c9c9] bg-[#fff0f0] px-3 text-sm font-medium text-[#9b4d4d] transition hover:border-[#d9a8a8] disabled:opacity-50"
+                            className="flex h-10 items-center gap-1.5 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-3 text-sm font-medium text-[var(--danger)] transition hover:border-[var(--danger)]/50 disabled:opacity-50"
                           >
                             <Trash2 className="h-4 w-4" /> Delete
                           </button>
@@ -1352,7 +1353,7 @@ export function OrdersBoard() {
                     <span className="shrink-0 tabular-nums">{formatMoney(billing.subtotal)}</span>
                   </div>
                   {billing.discountAmount > 0 && (
-                    <div className="flex items-center justify-between gap-3 text-[#22c55e]">
+                    <div className="flex items-center justify-between gap-3 text-[var(--success)]">
                       <span>
                         {billing.rewardName || "Discount"}
                         {billing.discountPercent > 0 ? ` (${billing.discountPercent}%)` : ""}

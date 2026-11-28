@@ -1,6 +1,5 @@
-// Lexcore Restaurant Ordering — Phase 1 schema
-// Local development uses SQLite (file database — no install needed).
-// For production PostgreSQL: change provider to "postgresql" and set DATABASE_URL.
+// Café Foodizo Restaurant Ordering
+// PostgreSQL via DATABASE_URL (Neon).
 
 generator client {
   provider = "prisma-client-js"
@@ -42,6 +41,39 @@ model Restaurant {
   loyaltyOffers LoyaltyOffer[]
   rewardAccounts RewardAccount[]
   waiters       Waiter[]
+  reservations  Reservation[]
+}
+
+model Reservation {
+  id               String   @id @default(cuid())
+  restaurantId     String
+  restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  customerName     String
+  customerPhone    String
+  reservedAt       DateTime
+  totalAmount      Float
+  advancePayment   Float
+  remainingPayment Float
+  status           String   @default("CONFIRMED")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  items            ReservationItem[]
+
+  @@index([restaurantId, reservedAt])
+  @@index([restaurantId, createdAt])
+}
+
+model ReservationItem {
+  id             String      @id @default(cuid())
+  reservationId  String
+  reservation    Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  menuItemId     String?
+  itemName       String
+  quantity       Int
+  unitPrice      Float
+  subtotal       Float
+
+  @@index([reservationId])
 }
 
 model Customer {
@@ -250,7 +282,7 @@ model LoyaltyProgram {
   id                    String     @id @default(cuid())
   restaurantId          String     @unique
   restaurant            Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  name                  String     @default("4AM Rewards")
+  name                  String     @default("Cafe Foodizo Rewards")
   description           String     @default("Earn points on every completed purchase.")
   pointsPerCurrency     Int        @default(1)
   silverTierPoints      Int        @default(1000)

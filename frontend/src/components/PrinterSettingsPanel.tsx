@@ -64,7 +64,7 @@ export function PrinterSettingsPanel() {
       setReceiptPaperWidth(settings.paperWidth);
       await printOrderReceipt(
         TEST_ORDER,
-        { name: settings.name || "4am Coffee" },
+        { name: settings.name || "Cafe Foodizo" },
         undefined
       );
     } catch {

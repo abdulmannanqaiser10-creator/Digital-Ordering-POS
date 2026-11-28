@@ -10,14 +10,14 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
  */
 
 export const CHART_PALETTE = [
-  "#a8823b",
-  "#c2660a",
-  "#15803d",
-  "#1d4ed8",
-  "#7e22ce",
-  "#d1342e",
-  "#0e7490",
-  "#b45309",
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-6)",
+  "var(--gold-dim)",
+  "var(--champagne)",
 ] as const;
 
 export type ChartDatum = { label: string; value: number; color?: string; compareValue?: number };
@@ -178,7 +178,7 @@ function EmptyChart({ label }: { label: string }) {
 export function AreaTrendChart({
   data,
   height = 240,
-  color = "#a8823b",
+  color = "var(--chart-1)",
   formatValue = (v) => String(v),
   xLabelEvery = 1,
 }: {
@@ -508,7 +508,7 @@ export function BarChart({
                 { value: d.value, fill: primaryColor, x: groupLeft },
                 { value: d.compareValue ?? 0, fill: series?.compareColor ?? CHART_PALETTE[5], x: groupLeft + barW + 5 },
               ]
-            : [{ value: d.value, fill: d.value < 0 ? "#d1342e" : primaryColor, x: groupLeft }];
+            : [{ value: d.value, fill: d.value < 0 ? "var(--danger)" : primaryColor, x: groupLeft }];
           const isActive = active === i;
           const midX = padLeft + i * bandWidth + bandWidth / 2;
           const labelY = height - padBottom + 16;

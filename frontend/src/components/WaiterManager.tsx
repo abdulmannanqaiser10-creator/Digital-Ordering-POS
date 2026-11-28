@@ -203,7 +203,7 @@ export function WaiterManager({ canManage }: { canManage: boolean }) {
               onClick={() => setRange(option.key)}
               className={`rounded-lg px-4 py-2 text-xs font-semibold uppercase tracking-wide transition ${
                 selected
-                  ? "bg-[var(--gold)] text-[#101820]"
+                  ? "bg-[var(--gold)] text-[var(--on-gold)]"
                   : "text-[var(--text-muted)] hover:text-[var(--text)]"
               }`}
             >

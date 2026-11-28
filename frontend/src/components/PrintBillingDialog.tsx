@@ -19,12 +19,14 @@ type Props = {
   order: ReceiptOrder;
   open: boolean;
   busy?: boolean;
-  /** Waiters from the database. Printing stays blocked until one is chosen. */
+  /** Waiters from the database. When requireWaiter is true, printing stays blocked until one is chosen. */
   waiters?: PrintWaiterOption[];
   /** Waiter already saved on the order, used to preselect on a reprint. */
   initialWaiterId?: string | null;
   /** Loading the waiter list: the picker shows a spinner instead of "no waiters". */
   waitersLoading?: boolean;
+  /** When false, Assigned Waiter UI is hidden and print does not require a waiter. */
+  requireWaiter?: boolean;
   onCancel: () => void;
   onConfirm: (options: BillingOptions, waiterId: string) => void;
 };
@@ -41,6 +43,7 @@ export function PrintBillingDialog({
   waiters = [],
   initialWaiterId = null,
   waitersLoading = false,
+  requireWaiter = true,
   onCancel,
   onConfirm,
 }: Props) {
@@ -139,7 +142,7 @@ export function PrintBillingDialog({
                   {billing.rewardName || "Discount"}
                   {billing.discountPercent > 0 ? ` (${billing.discountPercent}%)` : ""}
                 </span>
-                <span className="font-semibold tabular-nums text-[#22c55e]">
+                <span className="font-semibold tabular-nums text-[var(--success)]">
                   −{formatMoney(billing.discountAmount)}
                 </span>
               </div>
@@ -162,52 +165,54 @@ export function PrintBillingDialog({
             </div>
           </div>
 
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-semibold text-[var(--text)]">Assigned waiter</p>
-                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                  Pick the waiter — required before printing, saved with the order.
-                </p>
+          {requireWaiter ? (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-semibold text-[var(--text)]">Assigned waiter</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                    Pick the waiter — required before printing, saved with the order.
+                  </p>
+                </div>
+                {selectedWaiter ? (
+                  <span className="shrink-0 rounded-full border border-[var(--gold)]/45 bg-[var(--gold)]/12 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--gold-bright)]">
+                    {selectedWaiter.name}
+                  </span>
+                ) : null}
               </div>
-              {selectedWaiter ? (
-                <span className="shrink-0 rounded-full border border-[var(--gold)]/45 bg-[var(--gold)]/12 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--gold-bright)]">
-                  {selectedWaiter.name}
-                </span>
-              ) : null}
-            </div>
 
-            {waitersLoading ? (
-              <p className="mt-3 text-xs text-[var(--text-dim)]">Loading waiters…</p>
-            ) : waiters.length === 0 ? (
-              <p className="mt-3 rounded-xl border border-dashed border-[var(--border)] px-3 py-2.5 text-xs text-[var(--text-dim)]">
-                No waiter records found. Add waiters in Waiter Management before printing.
-              </p>
-            ) : (
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
-                {waiters.map((waiter) => {
-                  const selected = waiter.id === waiterId;
-                  return (
-                    <button
-                      key={waiter.id}
-                      type="button"
-                      disabled={busy}
-                      aria-pressed={selected}
-                      onClick={() => setWaiterId(waiter.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
-                        selected
-                          ? "bg-[var(--gold)] text-[#101820]"
-                          : "border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
-                      }`}
-                    >
-                      <UserRound className="h-3.5 w-3.5" />
-                      {waiter.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+              {waitersLoading ? (
+                <p className="mt-3 text-xs text-[var(--text-dim)]">Loading waiters…</p>
+              ) : waiters.length === 0 ? (
+                <p className="mt-3 rounded-xl border border-dashed border-[var(--border)] px-3 py-2.5 text-xs text-[var(--text-dim)]">
+                  No waiter records found. Add waiters in Waiter Management before printing.
+                </p>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-[var(--border)] pt-3">
+                  {waiters.map((waiter) => {
+                    const selected = waiter.id === waiterId;
+                    return (
+                      <button
+                        key={waiter.id}
+                        type="button"
+                        disabled={busy}
+                        aria-pressed={selected}
+                        onClick={() => setWaiterId(waiter.id)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:opacity-50 ${
+                          selected
+                            ? "bg-[var(--gold)] text-[var(--on-gold)]"
+                            : "border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
+                        }`}
+                      >
+                        <UserRound className="h-3.5 w-3.5" />
+                        {waiter.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-3.5">
             <div className="flex items-center justify-between gap-4">
@@ -232,7 +237,7 @@ export function PrintBillingDialog({
                 }`}
               >
                 <span
-                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${
+                  className={`absolute top-0.5 h-6 w-6 rounded-full bg-[var(--text)] shadow transition ${
                     wantDiscount ? "left-[22px]" : "left-0.5"
                   }`}
                 />
@@ -251,7 +256,7 @@ export function PrintBillingDialog({
                     }}
                     className={`rounded-lg py-2 text-xs font-semibold uppercase tracking-wide transition disabled:opacity-50 ${
                       discountMode === "amount"
-                        ? "bg-[var(--gold)] text-[#101820]"
+                        ? "bg-[var(--gold)] text-[var(--on-gold)]"
                         : "text-[var(--text-muted)] hover:text-[var(--text)]"
                     }`}
                   >
@@ -266,7 +271,7 @@ export function PrintBillingDialog({
                     }}
                     className={`rounded-lg py-2 text-xs font-semibold uppercase tracking-wide transition disabled:opacity-50 ${
                       discountMode === "percent"
-                        ? "bg-[var(--gold)] text-[#101820]"
+                        ? "bg-[var(--gold)] text-[var(--on-gold)]"
                         : "text-[var(--text-muted)] hover:text-[var(--text)]"
                     }`}
                   >
@@ -286,7 +291,7 @@ export function PrintBillingDialog({
                             onClick={() => setDiscountInput(String(amount))}
                             className={`rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums transition disabled:opacity-50 ${
                               selected
-                                ? "bg-[var(--gold)] text-[#101820]"
+                                ? "bg-[var(--gold)] text-[var(--on-gold)]"
                                 : "border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
                             }`}
                           >
@@ -304,7 +309,7 @@ export function PrintBillingDialog({
                             onClick={() => setDiscountInput(String(percent))}
                             className={`rounded-full px-3 py-1.5 text-xs font-semibold tabular-nums transition disabled:opacity-50 ${
                               selected
-                                ? "bg-[var(--gold)] text-[#101820]"
+                                ? "bg-[var(--gold)] text-[var(--on-gold)]"
                                 : "border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
                             }`}
                           >
@@ -354,11 +359,15 @@ export function PrintBillingDialog({
           </button>
           <button
             type="button"
-            disabled={busy || !waiterId}
+            disabled={busy || (requireWaiter && !waiterId)}
             onClick={() => onConfirm(manualOptions ?? {}, waiterId)}
-            className="flex-[1.35] rounded-xl bg-[var(--gold)] py-2.5 text-sm font-semibold text-[#101820] transition hover:brightness-110 disabled:opacity-50"
+            className="flex-[1.35] rounded-xl bg-[var(--gold)] py-2.5 text-sm font-semibold text-[var(--on-gold)] transition hover:brightness-110 disabled:opacity-50"
           >
-            {busy ? "Printing…" : waiterId ? "Print KOT & Bill" : "Select waiter first"}
+            {busy
+              ? "Printing…"
+              : requireWaiter && !waiterId
+                ? "Select waiter first"
+                : "Print KOT & Bill"}
           </button>
         </div>
       </div>

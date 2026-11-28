@@ -1,17 +1,6 @@
-import type { Metadata } from "next";
-import { DashboardShell } from "@/components/DashboardShell";
-import { WaiterManager } from "@/components/WaiterManager";
-import { auth } from "@/lib/auth";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Waiter Management",
-};
-
-export default async function WaitersPage() {
-  const session = await auth();
-  return (
-    <DashboardShell active="waiters">
-      <WaiterManager canManage={session?.user.role === "ADMIN"} />
-    </DashboardShell>
-  );
+/** Waiter Management removed from navigation — redirect legacy bookmarks. */
+export default function WaitersPage() {
+  redirect("/dashboard");
 }

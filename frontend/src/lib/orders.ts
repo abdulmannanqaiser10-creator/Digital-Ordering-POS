@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 
-/** Prefix from restaurant slug, e.g. "4am" → "4", "pizza-palace" → "PP". */
+/** Prefix from restaurant slug, e.g. "cafe-foodizo" → "CF", "pizza-palace" → "PP". */
 function orderPrefix(slug: string): string {
   return (
     slug

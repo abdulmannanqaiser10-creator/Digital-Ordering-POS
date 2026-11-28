@@ -15,8 +15,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
-  Gift,
-  ConciergeBell,
+  CalendarClock,
   type LucideIcon,
 } from "lucide-react";
 
@@ -25,10 +24,9 @@ export type NavKey =
   | "tables"
   | "menu"
   | "walking-customer"
+  | "reservations"
   | "categories"
   | "customers"
-  | "rewards"
-  | "waiters"
   | "reports"
   | "inventory"
   | "payments"
@@ -46,12 +44,16 @@ const nav: { href: string; label: string; icon: LucideIcon; key: string }[] = [
     icon: Footprints,
     key: "walking-customer",
   },
+  {
+    href: "/dashboard/reservations",
+    label: "Reservations",
+    icon: CalendarClock,
+    key: "reservations",
+  },
   { href: "/dashboard/tables", label: "Tables", icon: Table2, key: "tables" },
   { href: "/dashboard/menu", label: "Menu", icon: UtensilsCrossed, key: "menu" },
   { href: "/dashboard/categories", label: "Categories", icon: Tags, key: "categories" },
   { href: "/dashboard/customers", label: "Customers", icon: Users, key: "customers" },
-  { href: "/dashboard/rewards", label: "Rewards & Loyalty", icon: Gift, key: "rewards" },
-  { href: "/dashboard/waiters", label: "Waiter Management", icon: ConciergeBell, key: "waiters" },
   { href: "/dashboard/reports", label: "Reports", icon: BarChart3, key: "reports" },
   { href: "/dashboard/inventory", label: "Inventory", icon: Package, key: "inventory" },
   { href: "/dashboard/profile", label: "Settings", icon: Settings, key: "profile" },
@@ -66,10 +68,9 @@ function isNavActive(active: NavKey, key: string) {
 
 export function DashboardSidebar({
   active,
-  restaurantName,
 }: {
   active: NavKey;
-  restaurantName: string;
+  restaurantName?: string;
 }) {
   const [collapsed, setCollapsed] = useState(false);
   const [ready, setReady] = useState(false);
@@ -107,7 +108,7 @@ export function DashboardSidebar({
 
   return (
     <aside
-      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] lg:flex ${
+      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] backdrop-blur-2xl lg:flex ${
         ready ? "transition-[width] duration-200 ease-out" : ""
       } ${collapsed ? "w-[72px]" : "w-[240px]"}`}
       data-collapsed={collapsed}
@@ -118,23 +119,23 @@ export function DashboardSidebar({
           collapsed ? "flex-col gap-2 px-2" : "gap-3 px-3"
         }`}
       >
-        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[var(--gold)]/40 shadow-[var(--shadow)]">
+        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[var(--gold)]/40 bg-[var(--bg)] shadow-[var(--shadow)]">
           <Image
             src="/logo.png"
-            alt="4AM"
+            alt="Cafe Foodizo"
             width={40}
             height={40}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain p-0.5"
             priority
           />
         </div>
         {!collapsed && (
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-lg leading-tight text-[var(--gold-bright)]">
-              {restaurantName}
+              Cafe Foodizo
             </p>
             <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-dim)]">
-              Premium café POS
+              We Cook With Passion
             </p>
           </div>
         )}
@@ -143,7 +144,7 @@ export function DashboardSidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-muted)] transition hover:border-[var(--gold)]/40 hover:text-[var(--gold-bright)]"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-soft)] text-[var(--text-muted)] transition hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" />
@@ -173,10 +174,16 @@ export function DashboardSidebar({
                 collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
               } ${
                 isActive
-                  ? "bg-[var(--gold)]/15 font-semibold text-[var(--gold-dim)]"
-                  : "text-[var(--text-muted)] hover:bg-[var(--bg-soft)] hover:text-[var(--text)]"
+                  ? "bg-[var(--gold)]/15 font-semibold text-[var(--gold-bright)]"
+                  : "text-[var(--text-muted)] hover:bg-[var(--gold)]/8 hover:text-[var(--text)]"
               }`}
             >
+              {isActive && (
+                <span
+                  aria-hidden
+                  className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--gold)]"
+                />
+              )}
               <Icon className="h-4 w-4 shrink-0" />
               {!collapsed && <span className="truncate leading-none">{item.label}</span>}
             </Link>
@@ -189,16 +196,16 @@ export function DashboardSidebar({
 
 export function DashboardMobileNav({ active }: { active: NavKey }) {
   return (
-    <nav className="flex gap-1 overflow-x-auto border-b border-[var(--border)] px-3 py-2 lg:hidden">
+    <nav className="flex gap-1 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg-elevated)]/90 px-3 py-2 backdrop-blur-md lg:hidden">
       {nav.map((item) => (
         <Link
           key={item.key}
           href={item.href}
           aria-current={isNavActive(active, item.key) ? "page" : undefined}
-          className={`shrink-0 rounded-lg px-3 py-1.5 text-xs ${
+          className={`shrink-0 rounded-lg px-3 py-1.5 text-xs transition ${
             isNavActive(active, item.key)
-              ? "bg-[var(--gold)]/20 text-[var(--gold-bright)]"
-              : "text-[var(--text-muted)]"
+              ? "bg-[var(--gold)]/20 font-semibold text-[var(--gold-bright)]"
+              : "text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >
           {item.label}

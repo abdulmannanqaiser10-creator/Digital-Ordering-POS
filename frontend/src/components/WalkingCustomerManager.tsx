@@ -2,8 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ImagePlus, Minus, Plus, Printer, Search, ShoppingBag, Trash2, X } from "lucide-react";
-import { printOrderReceipt, type BillingOptions, type ReceiptRestaurant } from "@/lib/printReceipt";
-import { PrintBillingDialog, type PrintWaiterOption } from "@/components/PrintBillingDialog";
+import {
+  printCustomerBill,
+  printKotReceipt,
+  type BillingOptions,
+  type ReceiptOrder,
+  type ReceiptRestaurant,
+} from "@/lib/printReceipt";
+import { PrintBillingDialog } from "@/components/PrintBillingDialog";
 import { formatMoney, WALKIN_CUSTOMER_LABEL } from "@/lib/utils";
 import { toast } from "@/components/ToastProvider";
 import { ErrorBlock, LoadingBlock } from "@/components/StateBlocks";
@@ -35,14 +41,19 @@ type CategoriesPayload = {
   categories?: Category[];
 };
 
-type WaiterPayload = {
-  waiters?: (PrintWaiterOption & { active?: boolean })[];
+type SavedWalkInOrder = ReceiptOrder & {
+  id?: string;
+  restaurant?: ReceiptRestaurant;
 };
 
 /** Sentinel for the category chip row — shows every available item. */
 const ALL_CATEGORIES = "ALL";
 
-/** Dedicated walk-in customer POS — printing also saves the order to Reports. */
+/**
+ * Walk-in POS.
+ * Order creation happens only on explicit Save. Print KOT / Print Bill never create,
+ * duplicate, or sync an order — they only print the already-saved order.
+ */
 export function WalkingCustomerManager() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -54,8 +65,10 @@ export function WalkingCustomerManager() {
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [billingOpen, setBillingOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
-  const [waiters, setWaiters] = useState<PrintWaiterOption[]>([]);
-  const [waitersLoading, setWaitersLoading] = useState(true);
+  const [savedOrder, setSavedOrder] = useState<SavedWalkInOrder | null>(null);
+  /** Snapshot used by the print dialog so confirm always has the saved order (no create). */
+  const [printTarget, setPrintTarget] = useState<SavedWalkInOrder | null>(null);
+  const [printBusy, setPrintBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -70,29 +83,12 @@ export function WalkingCustomerManager() {
     }
   }, []);
 
-  // The print dialog needs real waiter records; an empty list blocks printing by design.
-  const loadWaiters = useCallback(async () => {
-    try {
-      const data = await apiJson<WaiterPayload>("/api/dashboard/waiters?range=all");
-      setWaiters(
-        (data.waiters ?? [])
-          .filter((waiter) => waiter.active !== false)
-          .map((waiter) => ({ id: waiter.id, name: waiter.name }))
-      );
-    } catch {
-      setWaiters([]);
-    } finally {
-      setWaitersLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     const timer = setTimeout(() => {
-      load();
-      loadWaiters();
+      void load();
     }, 0);
     return () => clearTimeout(timer);
-  }, [load, loadWaiters]);
+  }, [load]);
 
   const filteredByCategory = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -141,19 +137,21 @@ export function WalkingCustomerManager() {
 
   const draftPrintOrder = useMemo(
     () => ({
-      orderNumber: "WALK-IN",
+      orderNumber: savedOrder?.orderNumber ?? "WALK-IN",
       customerName: WALKIN_CUSTOMER_LABEL,
       orderType: "TAKE_AWAY",
-      total: cartTotal,
-      createdAt: new Date(),
-      items: cart.map((line) => ({
-        itemName: line.item.name,
-        quantity: line.quantity,
-        unitPrice: line.item.price,
-        subtotal: line.item.price * line.quantity,
-      })),
+      total: savedOrder?.total ?? cartTotal,
+      createdAt: savedOrder?.createdAt ?? new Date(),
+      items:
+        savedOrder?.items ??
+        cart.map((line) => ({
+          itemName: line.item.name,
+          quantity: line.quantity,
+          unitPrice: line.item.price,
+          subtotal: line.item.price * line.quantity,
+        })),
     }),
-    [cart, cartTotal]
+    [cart, cartTotal, savedOrder]
   );
 
   const cartCount = useMemo(
@@ -162,6 +160,7 @@ export function WalkingCustomerManager() {
   );
 
   function addToCart(item: MenuItem) {
+    setSavedOrder(null);
     setCart((prev) => {
       const existing = prev.find((line) => line.item.id === item.id);
       if (existing) {
@@ -175,6 +174,7 @@ export function WalkingCustomerManager() {
   }
 
   function updateQty(itemId: string, delta: number) {
+    setSavedOrder(null);
     setCart((prev) =>
       prev
         .map((line) =>
@@ -187,28 +187,20 @@ export function WalkingCustomerManager() {
   }
 
   function removeFromCart(itemId: string) {
+    setSavedOrder(null);
     setCart((prev) => prev.filter((line) => line.item.id !== itemId));
   }
 
   function clearCart() {
     setCart([]);
+    setSavedOrder(null);
     toast.success("Current order cleared.");
   }
 
-  /** Create walk-in order as REPORTED (Reports only — not Kitchen). */
-  async function createReportsOrder(waiterId: string) {
+  /** Create walk-in order once as REPORTED (Reports only — not Kitchen). Never called from print. */
+  async function createReportsOrder() {
     return apiJson<{
-      order: {
-        orderNumber: string;
-        customerName: string;
-        orderType?: string;
-        total: number;
-        createdAt: string;
-        status: string;
-        servedByName?: string | null;
-        items: { itemName: string; quantity: number; unitPrice: number; subtotal: number }[];
-        table?: { tableNumber: number } | null;
-      };
+      order: SavedWalkInOrder;
       restaurant: ReceiptRestaurant;
     }>("/api/dashboard/orders", {
       method: "POST",
@@ -216,7 +208,6 @@ export function WalkingCustomerManager() {
       body: JSON.stringify({
         walkingCustomer: true,
         saveToReports: true,
-        waiterId,
         items: cart.map((line) => ({
           menuItemId: line.item.id,
           quantity: line.quantity,
@@ -225,32 +216,61 @@ export function WalkingCustomerManager() {
     });
   }
 
-  async function printCartReceipt(options: BillingOptions, waiterId: string) {
+  async function saveOrderOnly() {
     if (cart.length === 0 || checkoutBusy) return;
-    if (!waiterId) {
-      toast.error("Select the assigned waiter before printing.");
+    if (savedOrder) {
+      toast.success(`Order ${savedOrder.orderNumber} is already saved.`);
       return;
     }
     setCheckoutBusy(true);
-    let savedOrderNumber: string | null = null;
     try {
-      const data = await createReportsOrder(waiterId);
-      savedOrderNumber = data.order.orderNumber;
-      setCart([]);
-      setBillingOpen(false);
-      setMobileCartOpen(false);
-      await printOrderReceipt(data.order, data.restaurant, options);
-      toast.success(`Order ${savedOrderNumber} saved to Reports. Bill, then KOT, sent to printer.`);
+      const data = await createReportsOrder();
+      setSavedOrder({ ...data.order, restaurant: data.restaurant });
+      toast.success(`Order ${data.order.orderNumber} saved to Reports.`);
     } catch (error) {
-      toast.error(
-        savedOrderNumber
-          ? `Order ${savedOrderNumber} was saved to Reports, but printing failed.`
-          : error instanceof Error
-            ? error.message
-            : "Could not create the walk-in order."
-      );
+      toast.error(error instanceof Error ? error.message : "Could not save the walk-in order.");
     } finally {
       setCheckoutBusy(false);
+    }
+  }
+
+  /**
+   * Save once (if needed), then open billing dialog for print options.
+   * Printing itself never POSTs — see printSavedReceipt.
+   */
+  /** Opens print dialog for an already-saved order only — never creates. */
+  function openPrintDialog() {
+    if (!savedOrder) {
+      toast.error("Save the order first, then print.");
+      return;
+    }
+    setPrintTarget(savedOrder);
+    setBillingOpen(true);
+    setMobileCartOpen(false);
+  }
+
+  /** Print-only: never creates, submits, or syncs an order. */
+  async function printSavedReceipt(options: BillingOptions) {
+    const order = printTarget ?? savedOrder;
+    if (!order || printBusy) {
+      toast.error("Save the order before printing.");
+      return;
+    }
+    setPrintBusy(true);
+    try {
+      const restaurant = order.restaurant;
+      await printCustomerBill(order, restaurant, options);
+      await printKotReceipt(order, restaurant);
+      setBillingOpen(false);
+      setPrintTarget(null);
+      setCart([]);
+      setSavedOrder(null);
+      setMobileCartOpen(false);
+      toast.success(`Printed bill and KOT for ${order.orderNumber}. Order was not re-created.`);
+    } catch {
+      toast.error("Printing failed. The order was not changed.");
+    } finally {
+      setPrintBusy(false);
     }
   }
 
@@ -276,16 +296,15 @@ export function WalkingCustomerManager() {
       <PrintBillingDialog
         open={billingOpen}
         order={draftPrintOrder}
-        busy={checkoutBusy}
-        waiters={waiters}
-        waitersLoading={waitersLoading}
+        busy={printBusy || checkoutBusy}
+        requireWaiter={false}
         onCancel={() => {
-          if (!checkoutBusy) setBillingOpen(false);
+          if (!printBusy && !checkoutBusy) setBillingOpen(false);
         }}
-        onConfirm={(options, waiterId) => void printCartReceipt(options, waiterId)}
+        onConfirm={(options) => void printSavedReceipt(options)}
       />
-      <div className="rounded-2xl border border-[var(--border)] bg-gradient-to-r from-[#fff1dc] to-[var(--bg-card)] px-5 py-4 shadow-[var(--shadow)]">
-        <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">Walk-in Customer</h1>
+      <div className="rounded-2xl border border-[var(--border)] bg-[var(--glass-strong)] px-5 py-4 shadow-[var(--shadow)] backdrop-blur-sm">
+        <h1 className="font-display text-2xl text-[var(--gold-bright)] sm:text-3xl">Walk-in Customer</h1>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter menu by category">
           {[{ id: ALL_CATEGORIES, name: "All" }, ...categoryChips].map((cat) => {
             const selected = cat.id === activeCategory;
@@ -297,8 +316,8 @@ export function WalkingCustomerManager() {
                 onClick={() => setActiveCategory(cat.id)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   selected
-                    ? "bg-[var(--gold)] text-[#101820] shadow-sm"
-                    : "border border-[var(--border)] bg-white/70 text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
+                    ? "bg-[var(--gold)] text-[var(--on-gold)] shadow-sm"
+                    : "border border-[var(--border-strong)] bg-[var(--gold)]/10 text-[var(--gold-bright)] hover:bg-[var(--gold)]/18"
                 }`}
               >
                 {cat.name}
@@ -325,7 +344,7 @@ export function WalkingCustomerManager() {
         </div>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <section className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -382,7 +401,7 @@ export function WalkingCustomerManager() {
                     {cat.items.map((item) => (
                       <article
                         key={`walk-${item.id}`}
-                        className="flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 transition hover:border-[var(--gold)]/35"
+                        className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-[var(--shadow)] transition hover:border-[var(--gold)]/55 hover:shadow-[var(--shadow-md)]"
                       >
                         <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-soft)]">
                           {item.imageUrl ? (
@@ -402,15 +421,18 @@ export function WalkingCustomerManager() {
                           )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <h4 className="truncate text-sm font-semibold text-[var(--text)]">
+                          <h4
+                            className="break-words text-sm font-semibold leading-snug text-[var(--text)]"
+                            title={item.name}
+                          >
                             {item.name}
                           </h4>
                           {item.description ? (
-                            <p className="mt-0.5 line-clamp-1 text-xs text-[var(--text-muted)]">
+                            <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">
                               {item.description}
                             </p>
                           ) : null}
-                          <p className="mt-1 text-sm font-semibold tabular-nums text-[var(--gold-bright)]">
+                          <p className="mt-1.5 text-sm font-semibold tabular-nums text-[var(--gold-bright)]">
                             {formatMoney(item.price)}
                           </p>
                         </div>
@@ -418,7 +440,7 @@ export function WalkingCustomerManager() {
                           type="button"
                           onClick={() => addToCart(item)}
                           aria-label={`Add ${item.name}`}
-                          className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg border border-[var(--gold)]/50 bg-[var(--gold)]/10 px-2.5 py-2 text-[11px] font-bold uppercase tracking-wide text-[var(--gold-bright)] transition hover:bg-[var(--gold)]/20"
+                          className="inline-flex shrink-0 items-center justify-center gap-1 self-center rounded-lg bg-[var(--bg)] px-2.5 py-2 text-[11px] font-bold uppercase tracking-wide text-[var(--gold-bright)] ring-1 ring-[var(--border)] transition hover:bg-[var(--bg-elevated)] hover:ring-[var(--gold)]/40"
                         >
                           <Plus className="h-3.5 w-3.5" />
                           Add
@@ -442,29 +464,31 @@ export function WalkingCustomerManager() {
         )}
         <aside
           aria-label="Current order"
-          className={`hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] xl:sticky xl:top-24 xl:flex xl:h-[calc(100dvh-7rem)] xl:flex-col xl:overflow-hidden ${
+          className={`hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-[var(--shadow-md)] xl:sticky xl:top-24 xl:flex xl:h-[calc(100dvh-7rem)] xl:flex-col xl:overflow-hidden ${
             mobileCartOpen
               ? "max-xl:fixed max-xl:inset-x-3 max-xl:bottom-3 max-xl:z-50 max-xl:flex max-xl:max-h-[80dvh] max-xl:flex-col max-xl:shadow-2xl"
               : ""
           }`}
         >
-          <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-4 py-4 sm:px-5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--gold)]/30 bg-[var(--gold)]/10 text-[var(--gold-bright)]">
+          <div className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[var(--glass-strong)] px-4 py-4 sm:px-5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--gold)]/40 bg-[var(--gold)]/10 text-[var(--gold-bright)]">
               <ShoppingBag className="h-4 w-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <h2 className="font-medium text-[var(--text)]">Current Order</h2>
+              <h2 className="font-medium text-[var(--gold-bright)]">Current Order</h2>
               <p className="text-xs text-[var(--text-muted)]">
                 {cart.length === 0
                   ? "Add items from the menu."
-                  : `${cartCount} item${cartCount === 1 ? "" : "s"} · ${cart.length} line${cart.length === 1 ? "" : "s"}`}
+                  : savedOrder
+                    ? `Saved as ${savedOrder.orderNumber}`
+                    : `${cartCount} item${cartCount === 1 ? "" : "s"} · ${cart.length} line${cart.length === 1 ? "" : "s"}`}
               </p>
             </div>
             {cart.length > 0 && (
               <button
                 type="button"
                 onClick={clearCart}
-                className="shrink-0 rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)] transition hover:border-[var(--danger)]/40 hover:text-[var(--danger)]"
+                className="shrink-0 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--gold-bright)] transition hover:bg-[var(--gold)]/10"
               >
                 Clear
               </button>
@@ -473,7 +497,7 @@ export function WalkingCustomerManager() {
               type="button"
               onClick={() => setMobileCartOpen(false)}
               aria-label="Close current order"
-              className="rounded-lg p-2 text-[var(--text-muted)] hover:bg-[var(--bg-soft)] xl:hidden"
+              className="rounded-lg p-2 text-[var(--gold-bright)] hover:bg-[var(--gold)]/10 xl:hidden"
             >
               <X className="h-4 w-4" />
             </button>
@@ -511,13 +535,16 @@ export function WalkingCustomerManager() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <p className="truncate text-sm font-medium text-[var(--text)]">
+                          <p
+                            className="break-words text-sm font-medium leading-snug text-[var(--text)]"
+                            title={line.item.name}
+                          >
                             {line.item.name}
                           </p>
                           <button
                             type="button"
                             onClick={() => removeFromCart(line.item.id)}
-                            className="rounded-lg p-1 text-[var(--text-dim)] transition hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"
+                            className="shrink-0 rounded-lg p-1 text-[var(--text-dim)] transition hover:bg-[var(--danger)]/10 hover:text-[var(--danger)]"
                             aria-label={`Remove ${line.item.name}`}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -555,7 +582,7 @@ export function WalkingCustomerManager() {
             )}
           </div>
 
-          <div className="mt-auto shrink-0 space-y-3 border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-4 sm:px-5">
+          <div className="mt-auto shrink-0 space-y-2.5 border-t border-[var(--border)] bg-[var(--bg-elevated)] px-4 py-4 sm:px-5">
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">Subtotal</span>
               <span className="font-display text-xl tabular-nums text-[var(--gold-bright)]">
@@ -563,19 +590,28 @@ export function WalkingCustomerManager() {
               </span>
             </div>
             <p className="text-xs text-[var(--text-muted)]">
-              GST and any discount are added on this amount when the bill prints.
+              Save creates the order once. Print KOT &amp; Bill never creates or syncs — printer only.
             </p>
             <button
               type="button"
-              disabled={cart.length === 0 || checkoutBusy}
-              onClick={() => {
-                setMobileCartOpen(false);
-                setBillingOpen(true);
-              }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--gold)] py-3 text-sm font-bold uppercase tracking-wide text-[#241b10] transition hover:brightness-105 disabled:opacity-50"
+              disabled={cart.length === 0 || checkoutBusy || !!savedOrder}
+              onClick={() => void saveOrderOnly()}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg)] py-2.5 text-sm font-semibold text-[var(--text)] transition hover:border-[var(--gold)]/45 disabled:opacity-50"
+            >
+              {checkoutBusy
+                ? "Saving…"
+                : savedOrder
+                  ? `Saved · ${savedOrder.orderNumber}`
+                  : "Save Order"}
+            </button>
+            <button
+              type="button"
+              disabled={!savedOrder || printBusy || checkoutBusy}
+              onClick={openPrintDialog}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--bg)] py-3 text-sm font-bold uppercase tracking-wide text-[var(--gold-bright)] ring-1 ring-[var(--border-strong)] transition hover:bg-[var(--bg-elevated)] hover:ring-[var(--gold)]/45 disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
-              {checkoutBusy ? "Saving & printing…" : "Print KOT & Bill"}
+              {printBusy ? "Printing…" : "Print KOT & Bill"}
             </button>
           </div>
         </aside>
@@ -584,7 +620,7 @@ export function WalkingCustomerManager() {
         <button
           type="button"
           onClick={() => setMobileCartOpen(true)}
-          className="flex w-full items-center justify-between rounded-xl bg-[var(--gold)] px-4 py-3 text-sm font-semibold text-[#241b10]"
+          className="flex w-full items-center justify-between rounded-xl bg-[var(--gold)] px-4 py-3 text-sm font-semibold text-[var(--on-gold)]"
         >
           <span className="flex items-center gap-2"><ShoppingBag className="h-4 w-4" /> Current Order · {cartCount} item{cartCount === 1 ? "" : "s"}</span>
           <span>{formatMoney(cartTotal)}</span>

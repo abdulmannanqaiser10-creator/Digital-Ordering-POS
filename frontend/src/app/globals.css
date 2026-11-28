@@ -2,32 +2,55 @@
 
 :root {
   --font-sans-family: "Inter";
-  --font-display-family: "Manrope";
+  --font-display-family: "Outfit";
 }
 
-/* 4AM brand palette — single light theme (deep ink #101820 + warm barley gold) */
+/* Café Foodizo — luxury black + gold (logo-aligned) */
 :root {
-  --bg: #f4f0e9;
-  --bg-elevated: #faf8f3;
-  --bg-card: #ffffff;
-  --bg-soft: #ece6da;
-  --bg-sidebar: #efeae0;
-  --border: #e0d8c8;
-  --border-strong: #c8bda6;
-  --gold: #a8823b;
-  /* On the ivory/white canvas a "bright" gold is unreadable, so the bright
-     token is the accessible deep gold. */
-  --gold-bright: #8a6a20;
-  --gold-dim: #86692c;
-  --text: #1d2227;
-  --text-muted: #5e5a52;
-  --text-dim: #77716a;
-  --danger: #d1342e;
-  --orange: #c2660a;
-  --success: #15803d;
-  --info: #1d4ed8;
-  --purple: #7e22ce;
-  --shadow: 0 1px 3px rgba(44, 33, 30, 0.08);
+  --bg: #090909;
+  --bg-elevated: #141414;
+  --bg-card: #1c1c1c;
+  --bg-soft: #222222;
+  --bg-sidebar: rgba(20, 20, 20, 0.72);
+  --bg-sidebar-deep: #090909;
+  --border: rgba(198, 160, 74, 0.18);
+  --border-strong: rgba(198, 160, 74, 0.35);
+  --gold: #c6a04a;
+  --gold-bright: #e6c982;
+  --gold-dim: #b89550;
+  --champagne: #e6c982;
+  --soft-gold: #b89550;
+  /* Legacy alias — maps navy usages to brand black */
+  --navy: #090909;
+  --navy-deep: #050505;
+  --text: #f5f0e6;
+  --text-muted: #a8a29a;
+  --text-dim: #7a746c;
+  --danger: #e05a5a;
+  --orange: #d4a017;
+  --success: #3d9b6e;
+  --info: #5b8def;
+  --purple: #9b7bd4;
+  --teal: #c6a04a;
+  --coral: #e6c982;
+  --chart-1: #c6a04a;
+  --chart-2: #e6c982;
+  --chart-3: #b89550;
+  --chart-4: #8f7340;
+  --chart-5: #d4b86a;
+  --chart-6: #a88b3f;
+  --chart-teal: #c6a04a;
+  --chart-coral: #e6c982;
+  --chart-blue: #b89550;
+  --chart-violet: #8f7340;
+  --chart-emerald: #d4b86a;
+  --chart-amber: #a88b3f;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.55);
+  --glass: rgba(28, 28, 28, 0.55);
+  --glass-strong: rgba(20, 20, 20, 0.78);
+  --on-gold: #090909;
+  --radius: 1rem;
 }
 
 @theme inline {
@@ -52,6 +75,13 @@ body {
   overflow-x: clip;
 }
 
+.dashboard-shell {
+  background:
+    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(198, 160, 74, 0.08), transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(184, 149, 80, 0.06), transparent 50%),
+    var(--bg);
+}
+
 .dashboard-content {
   width: calc(100% - var(--dashboard-sidebar-width, 240px));
   margin-left: var(--dashboard-sidebar-width, 240px);
@@ -71,6 +101,7 @@ h3,
 .font-display {
   font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -0.02em;
+  color: var(--text);
 }
 
 .btn-primary {
@@ -80,14 +111,15 @@ h3,
   gap: 0.4rem;
   border-radius: 0.85rem;
   background: var(--gold);
-  color: #101820;
+  color: var(--on-gold);
   font-size: 0.875rem;
   font-weight: 600;
   padding: 0.6rem 1rem;
-  transition: filter 0.15s ease;
+  transition: filter 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 .btn-primary:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.08);
+  box-shadow: 0 4px 16px rgba(198, 160, 74, 0.28);
 }
 .btn-primary:disabled {
   opacity: 0.55;
@@ -99,20 +131,34 @@ h3,
   gap: 0.4rem;
   border-radius: 0.85rem;
   border: 1px solid var(--border);
-  background: var(--bg-card);
+  background: var(--glass);
   color: var(--text);
   font-size: 0.875rem;
   font-weight: 600;
   padding: 0.6rem 1rem;
+  backdrop-filter: blur(12px);
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 .btn-secondary:hover {
-  border-color: color-mix(in srgb, var(--gold) 45%, var(--border));
-  color: var(--gold-dim);
+  border-color: var(--border-strong);
+  background: rgba(198, 160, 74, 0.1);
+  color: var(--gold-bright);
 }
 .card {
-  background: var(--bg-card);
+  background: var(--glass-strong);
   border: 1px solid var(--border);
-  border-radius: 1.1rem;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.glass-panel {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
   box-shadow: var(--shadow);
 }
 
@@ -124,7 +170,7 @@ h3,
   background: var(--bg-elevated);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: rgba(198, 160, 74, 0.28);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -160,10 +206,10 @@ h3,
 @keyframes pulse-gold {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(198, 161, 91, 0.35);
+    box-shadow: 0 0 0 0 rgba(198, 160, 74, 0.35);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(198, 161, 91, 0);
+    box-shadow: 0 0 0 8px rgba(198, 160, 74, 0);
   }
 }
 
@@ -182,7 +228,6 @@ h3,
   color: transparent;
 }
 
-/* Shared surface helpers for theme-aware UI */
 .surface {
   background: var(--bg-card);
   border: 1px solid var(--border);
@@ -199,6 +244,7 @@ h3,
   background: var(--bg-soft);
   border: 1px solid var(--border);
   color: var(--text);
+  border-radius: 0.85rem;
 }
 
 .input-theme::placeholder {
@@ -208,4 +254,37 @@ h3,
 .input-theme:focus {
   border-color: var(--gold);
   outline: none;
+  box-shadow: 0 0 0 1px rgba(198, 160, 74, 0.25);
+}
+
+/* Tables / list chrome */
+.table-shell {
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.table-shell table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table-shell th {
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  background: rgba(198, 160, 74, 0.06);
+  border-bottom: 1px solid var(--border);
+}
+
+.table-shell td {
+  border-bottom: 1px solid rgba(198, 160, 74, 0.1);
+  color: var(--text);
+}
+
+.table-shell tr:hover td {
+  background: rgba(198, 160, 74, 0.04);
 }

@@ -38,24 +38,23 @@ export type NavKey =
 
 const STORAGE_KEY = "crm-sidebar-collapsed";
 
-const nav: { href: string; label: string; icon: LucideIcon; key: string; section?: string }[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "orders", section: "Overview" },
+const nav: { href: string; label: string; icon: LucideIcon; key: string }[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, key: "orders" },
   {
     href: "/dashboard/walking-customer",
     label: "Walk-in Customer",
     icon: Footprints,
     key: "walking-customer",
-    section: "Operations",
   },
   { href: "/dashboard/tables", label: "Tables", icon: Table2, key: "tables" },
   { href: "/dashboard/menu", label: "Menu", icon: UtensilsCrossed, key: "menu" },
   { href: "/dashboard/categories", label: "Categories", icon: Tags, key: "categories" },
-  { href: "/dashboard/customers", label: "Customers", icon: Users, key: "customers", section: "CRM" },
+  { href: "/dashboard/customers", label: "Customers", icon: Users, key: "customers" },
   { href: "/dashboard/rewards", label: "Rewards & Loyalty", icon: Gift, key: "rewards" },
   { href: "/dashboard/waiters", label: "Waiter Management", icon: ConciergeBell, key: "waiters" },
-  { href: "/dashboard/reports", label: "Reports", icon: BarChart3, key: "reports", section: "Insights" },
+  { href: "/dashboard/reports", label: "Reports", icon: BarChart3, key: "reports" },
   { href: "/dashboard/inventory", label: "Inventory", icon: Package, key: "inventory" },
-  { href: "/dashboard/profile", label: "Settings", icon: Settings, key: "profile", section: "System" },
+  { href: "/dashboard/profile", label: "Settings", icon: Settings, key: "profile" },
 ];
 
 function isNavActive(active: NavKey, key: string) {
@@ -119,7 +118,7 @@ export function DashboardSidebar({
           collapsed ? "flex-col gap-2 px-2" : "gap-3 px-3.5"
         }`}
       >
-        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-[var(--gold)]/45 bg-white/5 shadow-[0_8px_24px_-12px_rgba(212,175,87,0.65)]">
+        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-sky-400/40 bg-white/5 shadow-[0_8px_24px_-12px_rgba(14,165,233,0.55)]">
           <Image
             src="/logo.png"
             alt="Lexcore Solutions"
@@ -131,10 +130,10 @@ export function DashboardSidebar({
         </div>
         {!collapsed && (
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-[15px] font-bold leading-tight tracking-[0.12em] text-[var(--gold-champagne)]">
+            <p className="truncate font-display text-[15px] font-bold leading-tight tracking-[0.12em] text-sky-200">
               LEXCORE
             </p>
-            <p className="mt-0.5 truncate text-[10px] uppercase tracking-[0.2em] text-white/50">
+            <p className="mt-0.5 truncate text-[10px] uppercase tracking-[0.2em] text-slate-400">
               {restaurantName || "Solutions"}
             </p>
           </div>
@@ -144,7 +143,7 @@ export function DashboardSidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/70 transition hover:border-[var(--gold)]/50 hover:bg-white/10 hover:text-[var(--gold-champagne)]"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-300 transition hover:border-sky-400/50 hover:bg-white/10 hover:text-sky-200"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" />
@@ -159,46 +158,36 @@ export function DashboardSidebar({
           collapsed ? "px-1.5" : "px-2.5"
         }`}
       >
-        {nav.map((item, index) => {
+        {nav.map((item) => {
           const isActive = isNavActive(active, item.key);
           const Icon = item.icon;
-          const showSection =
-            !collapsed &&
-            item.section &&
-            (index === 0 || nav[index - 1]?.section !== item.section);
 
           return (
-            <div key={item.key}>
-              {showSection && (
-                <p className="mb-1.5 mt-3.5 px-3 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/30 first:mt-0">
-                  {item.section}
-                </p>
-              )}
-              <Link
-                href={item.href}
-                title={collapsed ? item.label : undefined}
-                aria-label={item.label}
-                aria-current={isActive ? "page" : undefined}
-                className={`group relative flex items-center rounded-xl text-[13px] transition duration-200 ${
-                  collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
-                } ${
+            <Link
+              key={item.key}
+              href={item.href}
+              title={collapsed ? item.label : undefined}
+              aria-label={item.label}
+              aria-current={isActive ? "page" : undefined}
+              className={`group relative flex items-center rounded-xl text-[13px] transition duration-200 ${
+                collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
+              } ${
+                isActive
+                  ? "bg-white/12 font-semibold text-white shadow-[inset_3px_0_0_0_#38bdf8]"
+                  : "text-slate-300 hover:bg-white/[0.07] hover:text-white"
+              }`}
+            >
+              <span
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                   isActive
-                    ? "bg-gradient-to-r from-[var(--gold)]/25 via-[var(--gold)]/12 to-transparent font-semibold text-[var(--gold-champagne)] shadow-[inset_3px_0_0_0_var(--gold)]"
-                    : "text-white/65 hover:bg-white/[0.07] hover:text-white"
+                    ? "bg-sky-400/20 text-sky-300"
+                    : "bg-white/5 text-slate-400 group-hover:bg-white/10 group-hover:text-white"
                 }`}
               >
-                <span
-                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
-                    isActive
-                      ? "bg-[var(--gold)]/20 text-[var(--gold-champagne)]"
-                      : "bg-white/5 text-white/70 group-hover:bg-white/10 group-hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                {!collapsed && <span className="truncate leading-none">{item.label}</span>}
-              </Link>
-            </div>
+                <Icon className="h-4 w-4" />
+              </span>
+              {!collapsed && <span className="truncate leading-none">{item.label}</span>}
+            </Link>
           );
         })}
       </nav>
@@ -225,7 +214,7 @@ export function DashboardMobileNav({ active }: { active: NavKey }) {
           aria-current={isNavActive(active, item.key) ? "page" : undefined}
           className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
             isNavActive(active, item.key)
-              ? "bg-[var(--navy)] text-[var(--gold-champagne)] shadow-sm"
+              ? "bg-slate-900 text-sky-200 shadow-sm"
               : "bg-[var(--bg-soft)] text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >

@@ -14,7 +14,7 @@ const MENU_INCLUDE = {
 } satisfies Prisma.RestaurantInclude;
 
 export function isLegacyMenuSlug(slug: string) {
-  return slug === "4am" || slug === "lex";
+  return slug === "4am" || slug === "lex" || slug === "foodizo";
 }
 
 export async function resolveRestaurantBySlug(
@@ -35,6 +35,7 @@ export async function resolveRestaurantBySlug(
 
   if (!restaurant && isLegacyMenuSlug(slug)) {
     restaurant =
+      (await prisma.restaurant.findUnique({ where: { slug: "foodizo" }, include: withTables })) ??
       (await prisma.restaurant.findUnique({ where: { slug: "lex" }, include: withTables })) ??
       (await prisma.restaurant.findUnique({ where: { slug: "4am" }, include: withTables })) ??
       (await prisma.restaurant.findFirst({ include: withTables }));
@@ -43,7 +44,7 @@ export async function resolveRestaurantBySlug(
   return restaurant;
 }
 
-/** Digital menu URL `/lex/t/[table]` — resolve `lex` slug first, then fallbacks. */
+/** Digital menu URL `/lex/t/[table]` — prefer Foodizo shared tenant, then legacy fallbacks. */
 export async function resolveRestaurantForLexRoute(tableNumber: number) {
   const withTables = {
     ...MENU_INCLUDE,
@@ -53,6 +54,7 @@ export async function resolveRestaurantForLexRoute(tableNumber: number) {
   } satisfies Prisma.RestaurantInclude;
 
   return (
+    (await prisma.restaurant.findUnique({ where: { slug: "foodizo" }, include: withTables })) ??
     (await prisma.restaurant.findUnique({ where: { slug: "lex" }, include: withTables })) ??
     (await prisma.restaurant.findFirst({ include: withTables })) ??
     (await prisma.restaurant.findUnique({ where: { slug: "4am" }, include: withTables }))

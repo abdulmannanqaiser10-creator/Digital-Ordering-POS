@@ -13,7 +13,8 @@ async function main() {
     const first = await prisma.restaurant.findFirst({ orderBy: { createdAt: "asc" } });
     console.log(`Bootstrap skip — ${count} restaurant(s) exist. First: ${first?.slug} / ${first?.name}`);
 
-    if (first && (first.slug === "4am" || first.name.includes("4AM"))) {
+    // Do not rename Foodizo (or other live tenants). Only touch legacy 4AM rows.
+    if (first && first.slug !== "foodizo" && (first.slug === "4am" || first.name.includes("4AM"))) {
       await prisma.restaurant.update({
         where: { id: first.id },
         data: {

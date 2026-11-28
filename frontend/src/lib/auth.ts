@@ -46,29 +46,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
 
-        const user = await prisma.user.findFirst({
-          where: { role: "ADMIN" },
-          include: { restaurant: true },
-          orderBy: { createdAt: "asc" },
-        });
-
-        if (!user) {
-          const fallback = await prisma.user.findFirst({
+        // Prefer the Foodizo tenant so orders placed here appear on Foodizo POS.
+        const user =
+          (await prisma.user.findFirst({
+            where: { role: "ADMIN", restaurant: { slug: "foodizo" } },
             include: { restaurant: true },
             orderBy: { createdAt: "asc" },
-          });
-          if (!fallback) return null;
+          })) ??
+          (await prisma.user.findFirst({
+            where: { role: "ADMIN" },
+            include: { restaurant: true },
+            orderBy: { createdAt: "asc" },
+          })) ??
+          (await prisma.user.findFirst({
+            include: { restaurant: true },
+            orderBy: { createdAt: "asc" },
+          }));
 
-          return {
-            id: fallback.id,
-            email: fallback.email,
-            name: fallback.name,
-            role: fallback.role,
-            restaurantId: fallback.restaurantId,
-            restaurantSlug: fallback.restaurant.slug,
-            restaurantName: fallback.restaurant.name,
-          };
-        }
+        if (!user) return null;
 
         return {
           id: user.id,

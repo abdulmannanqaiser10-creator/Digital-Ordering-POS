@@ -107,7 +107,7 @@ export function DashboardSidebar({
 
   return (
     <aside
-      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col border-r border-white/10 lg:flex ${
+      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col lg:flex ${
         ready ? "transition-[width] duration-200 ease-out" : ""
       } ${collapsed ? "w-[84px]" : "w-[268px]"}`}
       data-collapsed={collapsed}
@@ -118,7 +118,7 @@ export function DashboardSidebar({
           collapsed ? "flex-col gap-2 px-2" : "gap-3 px-3.5"
         }`}
       >
-        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-sky-400/40 bg-white/5 shadow-[0_8px_24px_-12px_rgba(14,165,233,0.55)]">
+        <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl border border-[var(--gold)]/45 bg-white/5 shadow-[0_8px_24px_-12px_rgba(212,175,55,0.55)]">
           <Image
             src="/logo.png"
             alt="Lexcore Solutions"
@@ -130,10 +130,10 @@ export function DashboardSidebar({
         </div>
         {!collapsed && (
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-[15px] font-bold leading-tight tracking-[0.12em] text-sky-200">
+            <p className="truncate font-display text-[15px] font-bold leading-tight tracking-[0.12em] text-[var(--gold-champagne)]">
               LEXCORE
             </p>
-            <p className="mt-0.5 truncate text-[10px] uppercase tracking-[0.2em] text-slate-400">
+            <p className="mt-0.5 truncate text-[10px] uppercase tracking-[0.2em] text-white/45">
               {restaurantName || "Solutions"}
             </p>
           </div>
@@ -143,7 +143,7 @@ export function DashboardSidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-slate-300 transition hover:border-sky-400/50 hover:bg-white/10 hover:text-sky-200"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-white/70 transition hover:border-[var(--gold)]/50 hover:bg-white/10 hover:text-[var(--gold-champagne)]"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" />
@@ -173,15 +173,15 @@ export function DashboardSidebar({
                 collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
               } ${
                 isActive
-                  ? "bg-white/12 font-semibold text-white shadow-[inset_3px_0_0_0_#38bdf8]"
-                  : "text-slate-300 hover:bg-white/[0.07] hover:text-white"
+                  ? "bg-white/12 font-semibold text-white shadow-[inset_3px_0_0_0_#d4af37]"
+                  : "text-white/70 hover:bg-white/[0.07] hover:text-white"
               }`}
             >
               <span
                 className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${
                   isActive
-                    ? "bg-sky-400/20 text-sky-300"
-                    : "bg-white/5 text-slate-400 group-hover:bg-white/10 group-hover:text-white"
+                    ? "bg-[var(--gold)]/20 text-[var(--gold-champagne)]"
+                    : "bg-white/5 text-white/50 group-hover:bg-white/10 group-hover:text-white"
                 }`}
               >
                 <Icon className="h-4 w-4" />
@@ -194,9 +194,9 @@ export function DashboardSidebar({
 
       {!collapsed && (
         <div className="border-t border-white/10 p-3.5">
-          <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5">
+          <div className="rounded-xl border border-[var(--gold)]/20 bg-white/[0.04] px-3 py-2.5 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">Enterprise POS</p>
-            <p className="mt-1 text-xs font-medium text-white/70">Lexcore Solutions</p>
+            <p className="mt-1 text-xs font-medium text-[var(--gold-champagne)]/90">Lexcore Solutions</p>
           </div>
         </div>
       )}
@@ -206,7 +206,7 @@ export function DashboardSidebar({
 
 export function DashboardMobileNav({ active }: { active: NavKey }) {
   return (
-    <nav className="flex gap-1.5 overflow-x-auto border-t border-[var(--border)]/70 bg-white/70 px-3 py-2.5 lg:hidden">
+    <nav className="flex gap-1.5 overflow-x-auto border-t border-[var(--border)]/70 bg-[var(--glass-bg)] px-3 py-2.5 backdrop-blur-md lg:hidden">
       {nav.map((item) => (
         <Link
           key={item.key}
@@ -214,7 +214,7 @@ export function DashboardMobileNav({ active }: { active: NavKey }) {
           aria-current={isNavActive(active, item.key) ? "page" : undefined}
           className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
             isNavActive(active, item.key)
-              ? "bg-slate-900 text-sky-200 shadow-sm"
+              ? "bg-[var(--navy)] text-[var(--gold-champagne)] shadow-sm"
               : "bg-[var(--bg-soft)] text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >

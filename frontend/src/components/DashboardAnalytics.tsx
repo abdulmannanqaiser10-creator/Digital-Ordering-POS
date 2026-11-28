@@ -1,14 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
+  Activity,
+  ArrowDownRight,
+  ArrowUpRight,
+  ClipboardList,
   Package,
-  ShoppingBag,
   TrendingUp,
   Users,
   Wallet,
+  Coins,
+  PiggyBank,
+  ConciergeBell,
 } from "lucide-react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { apiJson } from "@/lib/api";
 import { formatMoney } from "@/lib/utils";
 
@@ -20,10 +41,21 @@ type StatsPayload = {
     weekRevenue: number;
     monthOrders: number;
     monthRevenue: number;
+    prevMonthRevenue: number;
     products: number;
     customers: number;
+    staff: number;
+    pendingTasks: number;
+    expenses: number;
+    prevExpenses: number;
+    cogs: number;
+    netProfit: number;
+    revenueChangePct: number;
+    expenseChangePct: number;
+    profitChangePct: number;
   };
   dailySales: { label: string; orders: number; revenue: number }[];
+  monthlyTrend: { label: string; orders: number; revenue: number }[];
   categoryPerformance: { name: string; revenue: number; quantity: number }[];
   bestSellers: { name: string; quantity: number; revenue: number }[];
   recentTransactions: {
@@ -37,7 +69,56 @@ type StatsPayload = {
   }[];
 };
 
-const CHART_COLORS = ["#D4AF57", "#7358D4", "#1FAFC6", "#149A64", "#12224F", "#E8913A", "#D4537E", "#0F9B8E"];
+const CHART_COLORS = [
+  "#D4AF37",
+  "#20BFA9",
+  "#101D40",
+  "#7C5CBF",
+  "#F59E0B",
+  "#16A36A",
+  "#EF4444",
+  "#3B82F6",
+];
+
+function TrendBadge({ pct }: { pct: number }) {
+  const up = pct >= 0;
+  const Icon = up ? ArrowUpRight : ArrowDownRight;
+  return (
+    <span
+      className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+        up
+          ? "bg-[var(--success)]/12 text-[var(--success)]"
+          : "bg-[var(--danger)]/12 text-[var(--danger)]"
+      }`}
+    >
+      <Icon className="h-3 w-3" />
+      {Math.abs(pct)}%
+    </span>
+  );
+}
+
+function ChartTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: { name?: string; value?: number; color?: string }[];
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-2 text-xs shadow-[var(--shadow-lift)] backdrop-blur-md">
+      {label && <p className="mb-1 font-semibold text-[var(--text)]">{label}</p>}
+      {payload.map((p, i) => (
+        <p key={i} className="tabular-nums text-[var(--text-muted)]">
+          <span style={{ color: p.color }}>{p.name}: </span>
+          {typeof p.value === "number" ? formatMoney(p.value) : p.value}
+        </p>
+      ))}
+    </div>
+  );
+}
 
 export function DashboardAnalytics() {
   const [stats, setStats] = useState<StatsPayload | null>(null);
@@ -62,6 +143,15 @@ export function DashboardAnalytics() {
     };
   }, [load]);
 
+  const pieData = useMemo(() => {
+    if (!stats) return [];
+    return stats.categoryPerformance.map((c, i) => ({
+      name: c.name,
+      value: c.revenue,
+      color: CHART_COLORS[i % CHART_COLORS.length],
+    }));
+  }, [stats]);
+
   if (error && !stats) {
     return (
       <div className="rounded-2xl border border-[var(--danger)]/20 bg-[var(--danger)]/5 px-4 py-3 text-sm text-[var(--danger)]">
@@ -73,55 +163,94 @@ export function DashboardAnalytics() {
   if (!stats) {
     return (
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
+        {Array.from({ length: 8 }).map((_, i) => (
           <div key={i} className="h-28 animate-pulse rounded-2xl bg-[var(--bg-soft)]" />
         ))}
       </div>
     );
   }
 
-  const { totals, dailySales, categoryPerformance, bestSellers, recentTransactions } = stats;
-  const maxRevenue = Math.max(...dailySales.map((d) => d.revenue), 1);
-  const maxCat = Math.max(...categoryPerformance.map((c) => c.revenue), 1);
+  const { totals, dailySales, monthlyTrend, categoryPerformance, bestSellers, recentTransactions } =
+    stats;
 
   const overview = [
     {
-      label: "Weekly Revenue",
-      value: formatMoney(totals.weekRevenue),
-      sub: `${totals.weekOrders} orders · 7 days`,
-      icon: Wallet,
-      tone: "bg-[#fff6e2] text-[#B8943F]",
-      wash: "from-[#fffaf0] to-white",
-      accent: "#D4AF57",
-    },
-    {
-      label: "Monthly Revenue",
+      label: "Total Revenue",
       value: formatMoney(totals.monthRevenue),
       sub: `${totals.monthOrders} orders · 30 days`,
-      icon: TrendingUp,
-      tone: "bg-[#E8EEFA] text-[#12224F]",
-      wash: "from-[#eef2fb] to-white",
-      accent: "#12224F",
+      icon: Wallet,
+      tone: "bg-[var(--gold-soft)] text-[var(--gold-dim)]",
+      accent: "#D4AF37",
+      trend: totals.revenueChangePct,
     },
     {
-      label: "Products",
-      value: String(totals.products),
-      sub: "Available menu items",
-      icon: Package,
-      tone: "bg-[#E4F7FA] text-[#158A9C]",
-      wash: "from-[#eefafc] to-white",
-      accent: "#1FAFC6",
+      label: "Total Expenses",
+      value: formatMoney(totals.expenses),
+      sub: `COGS ${formatMoney(totals.cogs)} recorded`,
+      icon: Coins,
+      tone: "bg-[var(--orange)]/12 text-[var(--orange)]",
+      accent: "#F59E0B",
+      trend: totals.expenseChangePct,
+    },
+    {
+      label: "Net Profit",
+      value: formatMoney(totals.netProfit),
+      sub: "Revenue − COGS − expenses",
+      icon: PiggyBank,
+      tone:
+        totals.netProfit >= 0
+          ? "bg-[var(--success)]/12 text-[var(--success)]"
+          : "bg-[var(--danger)]/12 text-[var(--danger)]",
+      accent: totals.netProfit >= 0 ? "#16A36A" : "#EF4444",
+      trend: totals.profitChangePct,
     },
     {
       label: "Customers",
       value: String(totals.customers),
       sub: "In your CRM",
       icon: Users,
-      tone: "bg-[#F1ECFB] text-[#7358D4]",
-      wash: "from-[#f6f2fd] to-white",
-      accent: "#7358D4",
+      tone: "bg-[var(--purple)]/12 text-[var(--purple)]",
+      accent: "#7C5CBF",
+    },
+    {
+      label: "Staff / Waiters",
+      value: String(totals.staff),
+      sub: "Active team members",
+      icon: ConciergeBell,
+      tone: "bg-[var(--teal)]/12 text-[var(--teal)]",
+      accent: "#20BFA9",
+    },
+    {
+      label: "Menu Items",
+      value: String(totals.products),
+      sub: "Available products",
+      icon: Package,
+      tone: "bg-[var(--navy)]/10 text-[var(--navy-mid)] dark:bg-white/10 dark:text-[var(--gold-champagne)]",
+      accent: "#101D40",
+    },
+    {
+      label: "Pending Tasks",
+      value: String(totals.pendingTasks),
+      sub: "Open kitchen / floor orders",
+      icon: ClipboardList,
+      tone: "bg-[var(--info)]/12 text-[var(--info)]",
+      accent: "#20BFA9",
+    },
+    {
+      label: "Today",
+      value: formatMoney(totals.todayRevenue),
+      sub: `${totals.todayOrders} orders today`,
+      icon: TrendingUp,
+      tone: "bg-[var(--gold)]/15 text-[var(--gold-dim)]",
+      accent: "#D4AF37",
     },
   ];
+
+  const revenueVsExpense = dailySales.map((d) => ({
+    label: d.label,
+    revenue: d.revenue,
+    orders: d.orders,
+  }));
 
   return (
     <div className="space-y-5 animate-fade-up">
@@ -131,19 +260,22 @@ export function DashboardAnalytics() {
           return (
             <article
               key={card.label}
-              className={`ui-card ui-card-accent relative overflow-hidden bg-gradient-to-br ${card.wash} p-5`}
+              className="ui-card ui-card-accent relative overflow-hidden p-5"
             >
               <div className="flex items-center justify-between pl-2">
                 <span className={`flex h-11 w-11 items-center justify-center rounded-2xl ${card.tone}`}>
                   <Icon className="h-5 w-5" />
                 </span>
-                <span
-                  className="h-2 w-2 rounded-full"
-                  style={{ background: card.accent, boxShadow: `0 0 0 4px ${card.accent}22` }}
-                />
+                <div className="flex items-center gap-2">
+                  {"trend" in card && card.trend != null && <TrendBadge pct={card.trend} />}
+                  <span
+                    className="h-2 w-2 rounded-full"
+                    style={{ background: card.accent, boxShadow: `0 0 0 4px ${card.accent}22` }}
+                  />
+                </div>
               </div>
               <p className="mt-3 pl-2 text-sm font-medium text-[var(--text-muted)]">{card.label}</p>
-              <p className="mt-1 pl-2 font-display text-2xl font-bold tabular-nums text-[var(--navy)]">
+              <p className="mt-1 pl-2 font-display text-2xl font-bold tabular-nums text-[var(--text)]">
                 {card.value}
               </p>
               <p className="mt-2 pl-2 text-xs text-[var(--text-dim)]">{card.sub}</p>
@@ -154,76 +286,156 @@ export function DashboardAnalytics() {
 
       <div className="grid gap-4 xl:grid-cols-2">
         <section className="ui-card p-5 sm:p-6">
-          <div className="mb-5 flex items-center justify-between gap-2">
+          <div className="mb-4 flex items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-lg font-bold text-[var(--navy)]">Sales performance</h2>
+              <h2 className="font-display text-lg font-bold text-[var(--text)]">Weekly performance</h2>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">Daily revenue · last 7 days</p>
             </div>
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--gold)]/15 text-[var(--gold-dim)]">
-              <ShoppingBag className="h-4 w-4" />
+              <Activity className="h-4 w-4" />
             </span>
           </div>
-          <div className="flex h-44 items-end gap-2 sm:gap-3">
-            {dailySales.map((day, i) => {
-              const height = Math.max(8, Math.round((day.revenue / maxRevenue) * 100));
-              return (
-                <div key={day.label} className="flex min-w-0 flex-1 flex-col items-center gap-2">
-                  <span className="text-[10px] font-semibold tabular-nums text-[var(--text-dim)]">
-                    {day.revenue > 0 ? formatMoney(day.revenue).replace(/\.00$/, "") : "—"}
-                  </span>
-                  <div
-                    className="w-full rounded-t-xl transition-all duration-500"
-                    style={{
-                      height: `${height}%`,
-                      background: `linear-gradient(180deg, ${CHART_COLORS[i % CHART_COLORS.length]} 0%, ${CHART_COLORS[(i + 1) % CHART_COLORS.length]} 100%)`,
-                      minHeight: 8,
-                      boxShadow: `0 10px 18px -14px ${CHART_COLORS[i % CHART_COLORS.length]}`,
-                    }}
-                    title={`${day.label}: ${formatMoney(day.revenue)} · ${day.orders} orders`}
-                  />
-                  <span className="text-[11px] font-medium text-[var(--text-muted)]">{day.label}</span>
-                </div>
-              );
-            })}
+          <div className="h-56 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={revenueVsExpense} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
+                <Tooltip content={<ChartTooltip />} />
+                <Bar dataKey="revenue" name="Revenue" radius={[8, 8, 4, 4]} fill="#D4AF37" />
+              </BarChart>
+            </ResponsiveContainer>
           </div>
         </section>
 
         <section className="ui-card p-5 sm:p-6">
-          <div className="mb-5">
-            <h2 className="font-display text-lg font-bold text-[var(--navy)]">Category performance</h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Revenue share · last 30 days</p>
+          <div className="mb-4">
+            <h2 className="font-display text-lg font-bold text-[var(--text)]">Monthly sales trend</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Revenue · last 30 days</p>
+          </div>
+          <div className="h-56 w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="lexRevenue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#20BFA9" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#20BFA9" stopOpacity={0.02} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fill: "var(--text-dim)", fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval="preserveStartEnd"
+                  minTickGap={28}
+                />
+                <YAxis tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
+                <Tooltip content={<ChartTooltip />} />
+                <Area
+                  type="monotone"
+                  dataKey="revenue"
+                  name="Revenue"
+                  stroke="#20BFA9"
+                  strokeWidth={2.5}
+                  fill="url(#lexRevenue)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </section>
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <section className="ui-card p-5 sm:p-6">
+          <div className="mb-4">
+            <h2 className="font-display text-lg font-bold text-[var(--text)]">Category distribution</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Revenue share · 30 days</p>
+          </div>
+          {pieData.length === 0 ? (
+            <p className="py-10 text-center text-sm text-[var(--text-dim)]">No category sales yet.</p>
+          ) : (
+            <div className="h-64 w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    dataKey="value"
+                    nameKey="name"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={58}
+                    outerRadius={88}
+                    paddingAngle={3}
+                  >
+                    {pieData.map((entry) => (
+                      <Cell key={entry.name} fill={entry.color} stroke="transparent" />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(value: number) => formatMoney(value)}
+                    contentStyle={{
+                      borderRadius: 12,
+                      border: "1px solid var(--border)",
+                      background: "var(--bg-elevated)",
+                      backdropFilter: "blur(12px)",
+                    }}
+                  />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={36}
+                    formatter={(value) => (
+                      <span className="text-xs text-[var(--text-muted)]">{value}</span>
+                    )}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </section>
+
+        <section className="ui-card p-5 sm:p-6">
+          <div className="mb-4">
+            <h2 className="font-display text-lg font-bold text-[var(--text)]">Category performance</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Top categories by revenue</p>
           </div>
           {categoryPerformance.length === 0 ? (
             <p className="py-10 text-center text-sm text-[var(--text-dim)]">No category sales yet.</p>
           ) : (
-            <ul className="space-y-3">
-              {categoryPerformance.map((cat, i) => (
-                <li key={cat.name}>
-                  <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-                    <span className="truncate font-medium text-[var(--text)]">{cat.name}</span>
-                    <span className="shrink-0 tabular-nums text-[var(--text-muted)]">
-                      {formatMoney(cat.revenue)}
-                    </span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-[var(--bg-soft)]">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${Math.max(4, Math.round((cat.revenue / maxCat) * 100))}%`,
-                        background: CHART_COLORS[i % CHART_COLORS.length],
-                      }}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <div className="h-64 w-full min-w-0">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={categoryPerformance}
+                  layout="vertical"
+                  margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
+                  <XAxis type="number" tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={88}
+                    tick={{ fill: "var(--text-muted)", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Bar dataKey="revenue" name="Revenue" radius={[0, 8, 8, 0]}>
+                    {categoryPerformance.map((_, i) => (
+                      <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           )}
         </section>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <section className="ui-card p-5 sm:p-6">
-          <h2 className="font-display text-lg font-bold text-[var(--navy)]">Best-selling products</h2>
+          <h2 className="font-display text-lg font-bold text-[var(--text)]">Best-selling products</h2>
           <p className="mb-4 text-xs text-[var(--text-muted)]">Top items by quantity · 30 days</p>
           {bestSellers.length === 0 ? (
             <p className="py-8 text-center text-sm text-[var(--text-dim)]">No sales data yet.</p>
@@ -251,7 +463,7 @@ export function DashboardAnalytics() {
         </section>
 
         <section className="ui-card overflow-hidden p-5 sm:p-6">
-          <h2 className="font-display text-lg font-bold text-[var(--navy)]">Recent transactions</h2>
+          <h2 className="font-display text-lg font-bold text-[var(--text)]">Recent transactions</h2>
           <p className="mb-4 text-xs text-[var(--text-muted)]">Latest orders across all tables</p>
           {recentTransactions.length === 0 ? (
             <p className="py-8 text-center text-sm text-[var(--text-dim)]">No transactions yet.</p>
@@ -270,14 +482,14 @@ export function DashboardAnalytics() {
                   {recentTransactions.map((tx) => (
                     <tr key={tx.id}>
                       <td>
-                        <p className="font-semibold text-[var(--navy)]">{tx.orderNumber}</p>
+                        <p className="font-semibold text-[var(--text)]">{tx.orderNumber}</p>
                         <p className="text-[11px] text-[var(--text-dim)]">
                           {format(new Date(tx.createdAt), "dd MMM · hh:mm a")}
                         </p>
                       </td>
                       <td className="text-[var(--text-muted)]">{tx.customerName}</td>
                       <td>
-                        <span className="ui-badge ui-badge-navy">{tx.status}</span>
+                        <span className="ui-badge ui-badge-gold">{tx.status}</span>
                       </td>
                       <td className="text-right font-bold tabular-nums text-[var(--gold-bright)]">
                         {formatMoney(tx.total)}

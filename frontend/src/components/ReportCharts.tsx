@@ -10,14 +10,14 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
  */
 
 export const CHART_PALETTE = [
-  "#a8823b",
-  "#c2660a",
-  "#15803d",
-  "#1d4ed8",
-  "#7e22ce",
-  "#d1342e",
-  "#0e7490",
-  "#b45309",
+  "#D4AF37",
+  "#20BFA9",
+  "#101D40",
+  "#7C5CBF",
+  "#F59E0B",
+  "#16A36A",
+  "#EF4444",
+  "#3B82F6",
 ] as const;
 
 export type ChartDatum = { label: string; value: number; color?: string; compareValue?: number };

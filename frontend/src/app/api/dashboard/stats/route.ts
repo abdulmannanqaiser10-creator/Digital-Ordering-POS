@@ -24,16 +24,23 @@ export async function GET() {
   const todayStart = startOfDay(new Date());
   const weekStart = daysAgo(6);
   const monthStart = daysAgo(29);
+  const prevMonthStart = daysAgo(59);
 
   const [
     todayOrders,
     weekOrders,
     monthOrders,
+    prevMonthOrders,
     productCount,
     customerCount,
+    staffCount,
+    pendingCount,
     categoryRows,
     recentOrders,
     topItemsRaw,
+    monthExpenses,
+    prevMonthExpenses,
+    monthOrderItems,
   ] = await Promise.all([
     prisma.order.findMany({
       where: { restaurantId, createdAt: { gte: todayStart } },
@@ -45,10 +52,24 @@ export async function GET() {
     }),
     prisma.order.findMany({
       where: { restaurantId, createdAt: { gte: monthStart } },
-      select: { total: true, createdAt: true },
+      select: { total: true, createdAt: true, status: true },
+    }),
+    prisma.order.findMany({
+      where: {
+        restaurantId,
+        createdAt: { gte: prevMonthStart, lt: monthStart },
+      },
+      select: { total: true },
     }),
     prisma.menuItem.count({ where: { restaurantId, available: true } }),
     prisma.customer.count({ where: { restaurantId } }),
+    prisma.waiter.count({ where: { restaurantId, active: true } }),
+    prisma.order.count({
+      where: {
+        restaurantId,
+        status: { in: ["NEW", "ACCEPTED", "PREPARING", "READY"] },
+      },
+    }),
     prisma.menuCategory.findMany({
       where: { restaurantId },
       select: {
@@ -86,6 +107,24 @@ export async function GET() {
       orderBy: { _sum: { quantity: "desc" } },
       take: 6,
     }),
+    prisma.expense.aggregate({
+      where: { restaurantId, incurredAt: { gte: monthStart } },
+      _sum: { amount: true },
+    }),
+    prisma.expense.aggregate({
+      where: {
+        restaurantId,
+        incurredAt: { gte: prevMonthStart, lt: monthStart },
+      },
+      _sum: { amount: true },
+    }),
+    prisma.orderItem.findMany({
+      where: { order: { restaurantId, createdAt: { gte: monthStart } } },
+      select: {
+        quantity: true,
+        menuItem: { select: { costPrice: true } },
+      },
+    }),
   ]);
 
   const sum = (rows: { total: number }[]) => rows.reduce((a, r) => a + r.total, 0);
@@ -97,6 +136,18 @@ export async function GET() {
     const dayOrders = weekOrders.filter((o) => o.createdAt >= day && o.createdAt < next);
     return {
       label: day.toLocaleDateString("en-US", { weekday: "short" }),
+      orders: dayOrders.length,
+      revenue: sum(dayOrders),
+    };
+  });
+
+  const monthlyTrend = Array.from({ length: 30 }, (_, i) => {
+    const day = daysAgo(29 - i);
+    const next = new Date(day);
+    next.setDate(next.getDate() + 1);
+    const dayOrders = monthOrders.filter((o) => o.createdAt >= day && o.createdAt < next);
+    return {
+      label: day.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
       orders: dayOrders.length,
       revenue: sum(dayOrders),
     };
@@ -118,6 +169,22 @@ export async function GET() {
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, 8);
 
+  const monthRevenue = sum(monthOrders);
+  const prevMonthRevenue = sum(prevMonthOrders);
+  const expenseTotal = monthExpenses._sum.amount ?? 0;
+  const prevExpenseTotal = prevMonthExpenses._sum.amount ?? 0;
+  const cogs = monthOrderItems.reduce((acc, row) => {
+    const unit = row.menuItem?.costPrice;
+    if (unit == null) return acc;
+    return acc + unit * row.quantity;
+  }, 0);
+  const netProfit = monthRevenue - cogs - expenseTotal;
+
+  const pctChange = (current: number, previous: number) => {
+    if (previous === 0) return current === 0 ? 0 : 100;
+    return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+  };
+
   return NextResponse.json({
     totals: {
       todayOrders: todayOrders.length,
@@ -125,11 +192,25 @@ export async function GET() {
       weekOrders: weekOrders.length,
       weekRevenue: sum(weekOrders),
       monthOrders: monthOrders.length,
-      monthRevenue: sum(monthOrders),
+      monthRevenue,
+      prevMonthRevenue,
       products: productCount,
       customers: customerCount,
+      staff: staffCount,
+      pendingTasks: pendingCount,
+      expenses: expenseTotal,
+      prevExpenses: prevExpenseTotal,
+      cogs,
+      netProfit,
+      revenueChangePct: pctChange(monthRevenue, prevMonthRevenue),
+      expenseChangePct: pctChange(expenseTotal, prevExpenseTotal),
+      profitChangePct: pctChange(
+        netProfit,
+        prevMonthRevenue - prevExpenseTotal
+      ),
     },
     dailySales,
+    monthlyTrend,
     categoryPerformance,
     bestSellers: topItemsRaw.map((row) => ({
       name: row.itemName,

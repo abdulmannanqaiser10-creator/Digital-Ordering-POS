@@ -50,7 +50,11 @@ export function TablesManager() {
     const timer = setTimeout(() => {
       void load();
       // NFC/QR must open the Digital Menu app directly (not the CRM host).
-      const menuBase = (process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, "");
+      const menuBase = (
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        window.location.origin
+      ).replace(/\/$/, "");
       setOrigin(menuBase);
     }, 0);
     return () => clearTimeout(timer);
@@ -83,7 +87,7 @@ export function TablesManager() {
   }
 
   function tableUrl(n: number) {
-    return `${origin}/r/${slug}/t/${n}`;
+    return `${origin}/lex/t/${n}`;
   }
 
   async function createTable(e: React.FormEvent) {
@@ -137,7 +141,7 @@ export function TablesManager() {
     if (!qr?.dataUrl) return;
     const a = document.createElement("a");
     a.href = qr.dataUrl;
-    a.download = `4am-table-${qr.table.tableNumber}-qr.png`;
+    a.download = `lexcore-table-${qr.table.tableNumber}-qr.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -152,7 +156,7 @@ export function TablesManager() {
     }
     w.document.write(`<!doctype html><html><head><title>Table ${qr.table.tableNumber} QR</title>
       <style>body{font-family:Arial,sans-serif;text-align:center;padding:24px}img{width:280px;height:280px}h2{margin:8px 0 4px}p{color:#555;margin:0 0 16px;word-break:break-all;font-size:12px}</style>
-      </head><body><h2>4am Coffee · Table ${qr.table.tableNumber}</h2><img src="${qr.dataUrl}" alt="Table ${qr.table.tableNumber} QR"/><p>${tableUrl(qr.table.tableNumber)}</p>
+      </head><body><h2>Lexcore Solutions · Table ${qr.table.tableNumber}</h2><img src="${qr.dataUrl}" alt="Table ${qr.table.tableNumber} QR"/><p>${tableUrl(qr.table.tableNumber)}</p>
       <script>window.onload=function(){window.print()}</script></body></html>`);
     w.document.close();
   }

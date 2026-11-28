@@ -68,6 +68,17 @@ export function nextStatus(current: string): OrderStatus | null {
   return null;
 }
 
+/** Statuses a customer may still modify via the digital menu */
+const EDITABLE_CUSTOMER_STATUSES = new Set(["NEW", "ACCEPTED"]);
+
+export function isCustomerEditable(status: string): boolean {
+  if (EDITABLE_CUSTOMER_STATUSES.has(status)) return true;
+  return normalizeOrderStatus(status) === "NEW";
+}
+
+/** Orders older than this are treated as stale when matching an active session */
+export const ACTIVE_SESSION_WINDOW_MS = 6 * 60 * 60 * 1000;
+
 export function formatMoney(amount: number): string {
   return `Rs. ${new Intl.NumberFormat("en-PK").format(Math.round(amount))}`;
 }

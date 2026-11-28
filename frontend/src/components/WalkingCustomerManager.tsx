@@ -284,7 +284,7 @@ export function WalkingCustomerManager() {
         }}
         onConfirm={(options, waiterId) => void printCartReceipt(options, waiterId)}
       />
-      <div className="rounded-2xl border border-[var(--border)] bg-gradient-to-r from-[#fff1dc] to-[var(--bg-card)] px-5 py-4 shadow-[var(--shadow)]">
+      <div className="rounded-2xl border border-[var(--border)] bg-gradient-to-r from-[var(--bg-soft)] to-[var(--bg-card)] px-5 py-4 shadow-[var(--shadow)]">
         <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">Walk-in Customer</h1>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter menu by category">
           {[{ id: ALL_CATEGORIES, name: "All" }, ...categoryChips].map((cat) => {
@@ -297,7 +297,7 @@ export function WalkingCustomerManager() {
                 onClick={() => setActiveCategory(cat.id)}
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   selected
-                    ? "bg-[var(--gold)] text-[#101820] shadow-sm"
+                    ? "bg-[var(--gold)] text-[var(--navy)] shadow-sm"
                     : "border border-[var(--border)] bg-white/70 text-[var(--text-muted)] hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
                 }`}
               >
@@ -572,7 +572,7 @@ export function WalkingCustomerManager() {
                 setMobileCartOpen(false);
                 setBillingOpen(true);
               }}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--gold)] py-3 text-sm font-bold uppercase tracking-wide text-[#241b10] transition hover:brightness-105 disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--gold)] py-3 text-sm font-bold uppercase tracking-wide text-[var(--navy)] transition hover:brightness-105 disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
               {checkoutBusy ? "Saving & printing…" : "Print KOT & Bill"}
@@ -584,7 +584,7 @@ export function WalkingCustomerManager() {
         <button
           type="button"
           onClick={() => setMobileCartOpen(true)}
-          className="flex w-full items-center justify-between rounded-xl bg-[var(--gold)] px-4 py-3 text-sm font-semibold text-[#241b10]"
+          className="flex w-full items-center justify-between rounded-xl bg-[var(--gold)] px-4 py-3 text-sm font-semibold text-[var(--navy)]"
         >
           <span className="flex items-center gap-2"><ShoppingBag className="h-4 w-4" /> Current Order · {cartCount} item{cartCount === 1 ? "" : "s"}</span>
           <span>{formatMoney(cartTotal)}</span>

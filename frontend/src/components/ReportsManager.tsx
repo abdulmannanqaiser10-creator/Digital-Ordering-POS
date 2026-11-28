@@ -490,7 +490,7 @@ export function ReportsManager() {
   function doExcel() {
     if (!data || !exportSpec) return;
     exportWorkbook({
-      filename: `4am-reports-${view}-${sub}-${data.from}_to_${data.to}`,
+      filename: `lexcore-reports-${view}-${sub}-${data.from}_to_${data.to}`,
       sheets: exportSpec.sheets,
     });
     toast.success(`Excel exported — ${exportSpec.sheets.length} sheets.`);
@@ -501,7 +501,7 @@ export function ReportsManager() {
     // PDF prints the active sub-report (falling back to the Summary sheet).
     const sheet = exportSpec.sheets[1] ?? exportSpec.sheets[0];
     exportPdf({
-      title: `4am Coffee — ${activeLabel}`,
+      title: `Lexcore Solutions — ${activeLabel}`,
       subtitle: `${data.restaurant} · ${data.from} to ${data.to} (${data.timezone})`,
       meta: exportSpec.meta,
       columns: sheet.columns,

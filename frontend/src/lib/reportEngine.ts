@@ -609,7 +609,7 @@ export function buildReportPayload(input: ReportInput): ReportPayload {
   }
   const unassignedCashier = rows.filter((r) => !r.order.servedByName?.trim());
 
-  const restaurant = restaurantName ?? "4am Coffee";
+  const restaurant = restaurantName ?? "Lexcore Solutions";
 
   return {
     view,

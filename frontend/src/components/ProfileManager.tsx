@@ -108,13 +108,13 @@ export function ProfileManager() {
             rows={3}
             value={value}
             onChange={(e) => setForm({ ...form!, [key]: e.target.value })}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-soft)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--gold)]"
+            className="ui-input w-full"
           />
         ) : (
           <input
             value={value}
             onChange={(e) => setForm({ ...form!, [key]: e.target.value })}
-            className="w-full rounded-xl border border-[var(--border)] bg-[var(--bg-soft)] px-3 py-2.5 text-[var(--text)] outline-none focus:border-[var(--gold)]"
+            className="ui-input w-full"
           />
         )}
         {opts?.hint && (
@@ -125,17 +125,19 @@ export function ProfileManager() {
   }
 
   return (
-    <div>
-      <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">Settings</h1>
+    <div className="animate-fade-up">
+      <h1 className="font-display text-2xl text-[var(--navy)] sm:text-3xl">Settings</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
         Edit business details used on receipts and the kitchen dashboard.
       </p>
 
       <form onSubmit={onSave} className="mt-6 max-w-2xl space-y-5">
-        <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
+        <section className="ui-card space-y-4 p-4 sm:p-6">
           <div>
-            <h2 className="text-sm font-semibold text-[var(--gold-bright)]">Receipt & business</h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+            <h2 className="text-sm font-bold uppercase tracking-[0.14em] text-[var(--gold-bright)]">
+              Receipt & business
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
               Name, address, and phone print on KOT and bills.
             </p>
           </div>
@@ -161,7 +163,7 @@ export function ProfileManager() {
                   onClick={() => setPaperMm(w)}
                   className={`flex-1 rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
                     paperMm === w
-                      ? "border-[var(--gold)] bg-[var(--gold)]/15 text-[var(--gold-bright)]"
+                      ? "border-[var(--gold)] bg-[var(--gold)]/15 text-[var(--gold-bright)] shadow-sm"
                       : "border-[var(--border)] bg-[var(--bg-soft)] text-[var(--text-muted)] hover:border-[var(--gold)]/50"
                   }`}
                 >
@@ -172,30 +174,7 @@ export function ProfileManager() {
           </div>
         </section>
 
-        <section className="space-y-4 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 sm:p-5">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--gold-bright)]">Extra details</h2>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">Optional profile fields.</p>
-          </div>
-          {field("description", "Description", { multiline: true })}
-          {field("logo", "Logo image URL")}
-          {field("coverImage", "Cover image URL")}
-          {field("googleMapsUrl", "Google Maps link")}
-          {field("openingHours", "Opening hours (JSON)", {
-            multiline: true,
-            hint: 'Example: {"mon":"11:00–22:00","tue":"11:00–22:00"}',
-          })}
-          {field("socialLinks", "Social links (JSON)", {
-            multiline: true,
-            hint: 'Example: {"instagram":"https://...","facebook":"https://..."}',
-          })}
-        </section>
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="rounded-xl bg-[var(--gold)] px-5 py-2.5 text-sm font-semibold text-[#101820] transition hover:brightness-110 disabled:opacity-60"
-        >
+        <button type="submit" disabled={saving} className="btn-primary px-6 py-3 disabled:opacity-60">
           {saving ? "Saving…" : "Save settings"}
         </button>
       </form>

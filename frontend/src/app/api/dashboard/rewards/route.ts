@@ -78,7 +78,7 @@ const requestSchema = z.discriminatedUnion("action", [
 ]);
 
 const DEFAULT_PROGRAM = {
-  name: "4AM Rewards",
+  name: "Lexcore Rewards",
   description: "Earn 10 points when the restaurant accepts your order.",
   pointsPerCurrency: 1,
   silverTierPoints: 1000,

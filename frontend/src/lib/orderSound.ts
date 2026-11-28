@@ -1,12 +1,18 @@
-const STORAGE_KEY = "4am-order-sound";
+const STORAGE_KEY = "lex-order-sound";
+const LEGACY_STORAGE_KEY = "4am-order-sound";
+const PRINTER_STORAGE_KEY = "lex-printer-settings";
+const LEGACY_PRINTER_STORAGE_KEY = "4am-printer-settings";
 
 export function isOrderSoundEnabled() {
   if (typeof window === "undefined") return true;
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw === "0") return false;
     if (raw === "1") return true;
-    const printer = window.localStorage.getItem("4am-printer-settings");
+    const printer =
+      window.localStorage.getItem(PRINTER_STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_PRINTER_STORAGE_KEY);
     if (printer) {
       const parsed = JSON.parse(printer) as { soundEnabled?: boolean };
       if (parsed.soundEnabled === false) return false;

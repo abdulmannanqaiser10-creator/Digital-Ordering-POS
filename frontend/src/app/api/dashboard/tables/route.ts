@@ -70,8 +70,12 @@ export async function POST(request: Request) {
   return NextResponse.json(
     {
       table,
-      url: `/r/${restaurant.slug}/t/${table.tableNumber}`,
-      absoluteUrl: `${(process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "")}/r/${restaurant.slug}/t/${table.tableNumber}`,
+      url: `/lex/t/${table.tableNumber}`,
+      absoluteUrl: `${(
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.NEXT_PUBLIC_SITE_URL ||
+        ""
+      ).replace(/\/$/, "")}/lex/t/${table.tableNumber}`,
     },
     { status: 201 }
   );

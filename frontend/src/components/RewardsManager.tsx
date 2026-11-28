@@ -104,7 +104,7 @@ type MemberDetails = Member & {
 type FormMode = "program" | "reward" | "adjust" | "redeem";
 
 const EMPTY_PROGRAM: Program = {
-  name: "4AM Rewards",
+  name: "Lexcore Rewards",
   description: `Earn ${POINTS_PER_ACCEPTED_ORDER} points when the restaurant accepts your order.`,
   pointsPerCurrency: 1,
   silverTierPoints: 1000,
@@ -389,7 +389,7 @@ export function RewardsManager({ canManage }: { canManage: boolean }) {
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "4am-loyalty-report.csv";
+      link.download = "lexcore-loyalty-report.csv";
       link.click();
       URL.revokeObjectURL(url);
       toast.success("Loyalty report exported.");

@@ -90,7 +90,7 @@ export function RegisterForm() {
           placeholder="my-restaurant"
         />
         <span className="mt-1 block text-xs text-[var(--text-dim)]">
-          Customer menu: /r/{previewSlug || "your-slug"}/t/1
+          Customer menu: /lex/t/1
         </span>
       </label>
       <label className="block text-sm">

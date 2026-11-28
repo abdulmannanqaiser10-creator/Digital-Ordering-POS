@@ -567,7 +567,7 @@ export function buildReportExport(opts: Options): ReportExport {
 
   // Every sheet carries the same banner so a printed or emailed tab stands alone.
   const subtitle = `${data.restaurant} · ${data.from} → ${data.to} (${data.timezone}) · ${filterLabel}`;
-  for (const sheet of sheets) sheet.header = { title: `4AM Coffee — ${sheet.name}`, subtitle };
+  for (const sheet of sheets) sheet.header = { title: `Lexcore Solutions — ${sheet.name}`, subtitle };
 
   const meta = [
     { label: "Branch", value: data.restaurant },

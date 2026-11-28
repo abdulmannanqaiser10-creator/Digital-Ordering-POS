@@ -1,36 +1,74 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
-import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { authConfig } from "@/lib/auth.config";
 
-const loginSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
+const pinSchema = z.object({
+  pin: z.string().min(1).max(32),
 });
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) {
+    // Still compare to reduce trivial timing leaks on length
+    let diff = a.length ^ b.length;
+    const max = Math.max(a.length, b.length);
+    for (let i = 0; i < max; i++) {
+      diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+    }
+    return diff === 0;
+  }
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   providers: [
     Credentials({
       credentials: {
-        email: { label: "Email", type: "email" },
-        password: { label: "Password", type: "password" },
+        pin: { label: "PIN", type: "password" },
       },
       async authorize(credentials) {
-        const parsed = loginSchema.safeParse(credentials);
+        const parsed = pinSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
-        const user = await prisma.user.findUnique({
-          where: { email: parsed.data.email.toLowerCase() },
+        const expected = process.env.LOGIN_PIN;
+        if (!expected) {
+          console.error("LOGIN_PIN environment variable is not configured");
+          return null;
+        }
+
+        if (!timingSafeEqual(parsed.data.pin, expected)) {
+          return null;
+        }
+
+        const user = await prisma.user.findFirst({
+          where: { role: "ADMIN" },
           include: { restaurant: true },
+          orderBy: { createdAt: "asc" },
         });
 
-        if (!user) return null;
+        if (!user) {
+          const fallback = await prisma.user.findFirst({
+            include: { restaurant: true },
+            orderBy: { createdAt: "asc" },
+          });
+          if (!fallback) return null;
 
-        const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
-        if (!valid) return null;
+          return {
+            id: fallback.id,
+            email: fallback.email,
+            name: fallback.name,
+            role: fallback.role,
+            restaurantId: fallback.restaurantId,
+            restaurantSlug: fallback.restaurant.slug,
+            restaurantName: fallback.restaurant.name,
+          };
+        }
 
         return {
           id: user.id,

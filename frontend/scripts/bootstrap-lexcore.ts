@@ -13,13 +13,28 @@ async function main() {
     const first = await prisma.restaurant.findFirst({ orderBy: { createdAt: "asc" } });
     console.log(`Bootstrap skip — ${count} restaurant(s) exist. First: ${first?.slug} / ${first?.name}`);
 
-    // Do not rename Foodizo (or other live tenants). Only touch legacy 4AM rows.
+    // Keep a single shared tenant with Foodizo POS (slug must be `foodizo`).
+    if (first && first.slug === "lex") {
+      const foodizoExists = await prisma.restaurant.findUnique({ where: { slug: "foodizo" } });
+      if (!foodizoExists) {
+        await prisma.restaurant.update({
+          where: { id: first.id },
+          data: {
+            slug: "foodizo",
+            name: first.name === "Lexcore Solutions" ? "Cafe Foodizo" : first.name,
+          },
+        });
+        console.log("Aligned shared restaurant slug to foodizo for Foodizo POS sync");
+      }
+    }
+
+    // Do not rename Foodizo. Only touch legacy 4AM rows.
     if (first && first.slug !== "foodizo" && (first.slug === "4am" || first.name.includes("4AM"))) {
       await prisma.restaurant.update({
         where: { id: first.id },
         data: {
-          slug: first.slug === "4am" ? "lex" : first.slug,
-          name: first.name.includes("4AM") ? "Lexcore Solutions" : first.name,
+          slug: first.slug === "4am" ? "foodizo" : first.slug,
+          name: first.name.includes("4AM") ? "Cafe Foodizo" : first.name,
         },
       });
       console.log("Updated legacy 4AM branding on existing restaurant");

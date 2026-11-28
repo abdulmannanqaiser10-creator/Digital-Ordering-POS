@@ -114,9 +114,8 @@ function clearPending(slug: string, orderIds: string[]) {
   writeRewardStorage("pending", slug, JSON.stringify(left));
 }
 
-export function rewardsEntryPath(slug: string, table: number, orderId?: string) {
-  const paths = orderFlowPaths(slug, table);
-  return readRewardSession(slug) ? paths.rewards(orderId) : paths.rewardsJoin(orderId);
+export function rewardsEntryPath(slug: string, table: number, _orderId?: string) {
+  return orderFlowPaths(slug, table).home;
 }
 
 function readCachedCatalog(slug: string): RewardCatalogSnapshot | null {

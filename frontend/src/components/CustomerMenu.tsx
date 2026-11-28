@@ -6,13 +6,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BellRing,
-  Check,
   ChefHat,
   ChevronLeft,
   Coffee,
   Croissant,
   CupSoda,
-  Gift,
   GlassWater,
   Heart,
   IceCream,
@@ -42,7 +40,6 @@ import {
   resolveItemOptions,
   priceRequestedLine,
   quoteTotals,
-  quoteTotalsWithDiscount,
   type PaymentMethodId,
 } from "@/lib/order-pricing";
 import { CategoryScroller } from "@/components/customer/CategoryScroller";
@@ -55,16 +52,6 @@ import {
   writeCartRaw,
   writeSubmitId,
 } from "@/lib/storage-keys";
-import {
-  loadRewardAccount,
-  loadRewardCatalog,
-  lookupRewardsAccount,
-  readRewardSession,
-  rememberPlacedOrder,
-  saveRewardAccount,
-  type CheckoutRewards,
-} from "@/lib/rewards-client";
-import { describeRewardValue, rewardApplicability } from "@/lib/rewards";
 
 type MenuItem = {
   id: string;
@@ -221,12 +208,7 @@ export function CustomerMenu({
   const [detailVariant, setDetailVariant] = useState("");
   const [detailAddOns, setDetailAddOns] = useState<string[]>([]);
   const [detailInstructions, setDetailInstructions] = useState("");
-  const [rewardOffers, setRewardOffers] = useState<{ id: string; name: string; pointsCost: number }[]>([]);
-  const [checkoutRewards, setCheckoutRewards] = useState<CheckoutRewards | null>(null);
-  const [selectedRewardId, setSelectedRewardId] = useState<string | null>(null);
-  const [rewardsChecking, setRewardsChecking] = useState(false);
   const submitLock = useRef(false);
-  const rewardCardRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
   const categoriesRef = useRef(categories);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusSearchRef = useRef(false);
@@ -271,70 +253,8 @@ export function CustomerMenu({
     };
   }, [restaurant.slug]);
 
-  // Load the active loyalty rewards from the shared database for the home preview.
-  useEffect(() => {
-    if (!restaurant.slug) return;
-    let cancelled = false;
-    loadRewardCatalog(restaurant.slug)
-      .then((snapshot) => {
-        if (!cancelled) setRewardOffers(snapshot.rewards);
-      })
-      .catch(() => {
-        // The rewards preview is optional; the rewards page itself surfaces errors.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [restaurant.slug]);
 
-  // Prefill checkout contact details from the customer's saved rewards account.
-  useEffect(() => {
-    if (view !== "checkout" || isEditMode) return;
-    const sessionPhone = readRewardSession(restaurant.slug);
-    if (!sessionPhone) return;
-    let cancelled = false;
-    loadRewardAccount(restaurant.slug, sessionPhone)
-      .then((account) => {
-        if (cancelled || !account) return;
-        setCustomerPhone((current) => current || account.phone);
-      })
-      .catch(() => {
-        // No saved account yet; leave the fields blank for the customer to fill.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [view, isEditMode, restaurant.slug]);
 
-  // Returning customer: look the number up so the balance and rewards appear live.
-  useEffect(() => {
-    if (view !== "checkout" || isEditMode) {
-      return;
-    }
-    const phone = customerPhone.trim();
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (phone.length < 6) {
-        if (!cancelled) {
-          setCheckoutRewards(null);
-          setSelectedRewardId(null);
-          setRewardsChecking(false);
-        }
-        return;
-      }
-      setRewardsChecking(true);
-      void lookupRewardsAccount(restaurant.slug, phone).then((result) => {
-        if (cancelled) return;
-        setCheckoutRewards(result);
-        if (!result?.found) setSelectedRewardId(null);
-        setRewardsChecking(false);
-      });
-    }, 450);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [customerPhone, isEditMode, restaurant.slug, view]);
 
   useEffect(() => {
     let cancelled = false;
@@ -529,40 +449,7 @@ export function CustomerMenu({
   const quote = quoteTotals(cartSubtotal);
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
 
-  const rewardLines = useMemo(
-    () =>
-      cart.map((line) => ({
-        menuItemId: line.menuItemId,
-        unitPrice: line.unitPrice,
-        subtotal: line.unitPrice * line.quantity,
-      })),
-    [cart]
-  );
-  const rewardPoints = checkoutRewards?.found ? checkoutRewards.balance : 0;
-  const rewardChoices = useMemo(() => {
-    if (!checkoutRewards?.found || !checkoutRewards.program?.enabled) return [];
-    return checkoutRewards.rewards.map((reward) => ({
-      reward,
-      check: rewardApplicability(reward, rewardPoints, rewardLines),
-    }));
-  }, [checkoutRewards, rewardPoints, rewardLines]);
-  const selectedRewardChoice = rewardChoices.find((choice) => choice.reward.id === selectedRewardId) ?? null;
-  const rewardDiscount = selectedRewardChoice?.check.eligible ? selectedRewardChoice.check.discount : 0;
-  // Matches the server: the reward comes off the order amount, then 10% tax is
-  // charged on the discounted amount.
-  const checkoutQuote = quoteTotalsWithDiscount(cartSubtotal, rewardDiscount);
-
-  // Drop a selected reward as soon as it no longer applies (cart or balance changed).
-  const [rewardChoicesSeen, setRewardChoicesSeen] = useState(rewardChoices);
-  if (rewardChoicesSeen !== rewardChoices) {
-    setRewardChoicesSeen(rewardChoices);
-    if (
-      selectedRewardId &&
-      !rewardChoices.some((choice) => choice.reward.id === selectedRewardId && choice.check.eligible)
-    ) {
-      setSelectedRewardId(null);
-    }
-  }
+  const checkoutQuote = quote;
   const detailItem = itemId ? itemsById.get(itemId) ?? null : null;
   if (view === "item" && itemId && detailItem && detailFor !== itemId) {
     const parsed = resolveItemOptions(detailItem);
@@ -716,8 +603,6 @@ export function CustomerMenu({
           orderType,
           paymentMethod,
           sessionId,
-          rewardsPhone: selectedRewardChoice?.check.eligible && checkoutRewards?.found ? checkoutRewards.phone : null,
-          rewardId: selectedRewardChoice?.check.eligible ? selectedRewardChoice.reward.id : null,
           items: cart.map((line) => ({
             menuItemId: line.menuItemId,
             quantity: line.quantity,
@@ -730,9 +615,6 @@ export function CustomerMenu({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || "Could not place the order.");
-        if (data.code === "REWARDS_ACCOUNT_REQUIRED" || data.code === "REWARD_BALANCE_CHANGED") {
-          setSelectedRewardId(null);
-        }
         return;
       }
       const orderId = data.order?.id as string | undefined;
@@ -742,29 +624,9 @@ export function CustomerMenu({
       }
       clearCartStorage(restaurant.slug, tableNumber);
       saveCart(() => []);
-      setSelectedRewardId(null);
-      setCheckoutRewards(null);
-      rememberPlacedOrder(restaurant.slug, orderId);
-      const rewardPhone = readRewardSession(restaurant.slug);
-      if (rewardPhone) {
-        try {
-          await saveRewardAccount({
-            restaurantSlug: restaurant.slug,
-            phone: rewardPhone,
-            countryCode: "+92",
-            orderIds: [orderId],
-            tableNumber,
-          });
-        } catch {
-          /* The order is already saved. Points stay pending until rewards opens. */
-        }
-      }
       const confirm = new URLSearchParams();
       confirm.set("view", "confirm");
       if (isEditMode) confirm.set("updated", "1");
-      if (data.reward?.name) confirm.set("applied", String(data.reward.name));
-      if (data.rewardWarning) confirm.set("warn", "1");
-      if (typeof data.pointsEarned === "number" && data.pointsEarned > 0) confirm.set("pts", String(data.pointsEarned));
       router.push(`${paths.order(orderId)}?${confirm.toString()}`);
     } catch {
       setError("Network error. You can try again. If the order already went through, this will open the same order.");
@@ -928,29 +790,6 @@ export function CustomerMenu({
               </div>
             </div>
 
-            {rewardOffers.length > 0 && (
-              <div className="menu-card animate-fade-up p-4" style={{ animationDelay: "200ms" }}>
-                <div className="flex items-center justify-between gap-3">
-                  <h2 className="flex items-center gap-2 font-display text-xl">
-                    <Gift className="h-5 w-5 text-[var(--gold)]" aria-hidden />
-                    Rewards
-                  </h2>
-                  <Link href={paths.rewards()} className="text-xs font-semibold text-[var(--gold-bright)] hover:underline">
-                    View all
-                  </Link>
-                </div>
-                <ul className="mt-3 grid gap-2">
-                  {rewardOffers.slice(0, 3).map((reward) => (
-                    <li key={reward.id} className="flex items-center justify-between gap-3 text-sm">
-                      <span className="min-w-0 truncate">{reward.name}</span>
-                      <span className="shrink-0 rounded-full bg-[var(--gold-soft)] px-2 py-0.5 text-[11px] font-semibold tabular-nums text-[var(--gold-bright)]">
-                        {reward.pointsCost.toLocaleString()} pts
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </div>
 
           <div className="min-w-0 lg:col-span-2">
@@ -1129,7 +968,7 @@ export function CustomerMenu({
                     onClick={() => go("menu", { category: "all" })}
                     className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors ${
                       activeCategory === "all"
-                        ? "menu-chip--active border border-transparent bg-[var(--navy)] text-[var(--champagne)]"
+                        ? "menu-chip--active"
                         : "border border-[var(--border)] bg-[var(--bg-card)]/80 text-[var(--text-muted)] hover:border-[var(--gold)]"
                     }`}
                   >
@@ -1143,7 +982,7 @@ export function CustomerMenu({
                       onClick={() => go("menu", { category: category.id })}
                       className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors ${
                         activeCategory === category.id
-                          ? "menu-chip--active border border-transparent bg-[var(--navy)] text-[var(--champagne)]"
+                          ? "menu-chip--active"
                           : "border border-[var(--border)] bg-[var(--bg-card)]/80 text-[var(--text-muted)] hover:border-[var(--gold)]"
                       }`}
                     >
@@ -1276,7 +1115,7 @@ export function CustomerMenu({
                             <button
                               type="button"
                               onClick={() => go("item", { item: item.id })}
-                              className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[var(--navy)] px-3 text-[11px] font-bold uppercase tracking-wide text-[var(--champagne)] transition hover:bg-[#123052]"
+                              className="inline-flex min-h-9 items-center gap-1 rounded-full bg-[var(--gold)] px-3 text-[11px] font-bold uppercase tracking-wide text-[var(--on-gold)] transition hover:brightness-110"
                               aria-label={`Add ${item.name}`}
                             >
                               <Plus className="h-3.5 w-3.5" aria-hidden /> Add
@@ -1703,115 +1542,6 @@ export function CustomerMenu({
                   </p>
                 </div>
 
-                {!isEditMode && (
-                  <div className="menu-card p-4 sm:p-5">
-                    <h2 className="menu-title flex items-center gap-2 text-xl">
-                      <Gift className="h-5 w-5 text-[var(--gold)]" aria-hidden /> Café Foodizo Rewards
-                    </h2>
-                    {rewardsChecking ? (
-                      <p className="mt-3 flex items-center gap-2 text-sm text-[var(--text-muted)]">
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking your rewards…
-                      </p>
-                    ) : checkoutRewards?.found ? (
-                      <div className="mt-3 grid gap-2">
-                        <p className="text-sm text-[var(--text-muted)]">
-                          You have{" "}
-                          <span className="font-semibold text-[var(--text)]">
-                            {rewardPoints.toLocaleString()} points
-                          </span>
-                          .
-                          {rewardChoices.length === 0
-                            ? " No rewards you can use on this order right now."
-                            : " Apply one to this order:"}
-                        </p>
-                        {rewardChoices.map(({ reward, check }) => {
-                          const selected = selectedRewardId === reward.id;
-                          return (
-                            <button
-                              key={reward.id}
-                              type="button"
-                              ref={(el) => {
-                                rewardCardRefs.current.set(reward.id, el);
-                              }}
-                              aria-pressed={selected}
-                              aria-disabled={!check.eligible}
-                              onClick={() => {
-                                if (check.eligible) {
-                                  setSelectedRewardId(reward.id);
-                                  return;
-                                }
-                                // Ineligible cards stay clickable but visibly react so the
-                                // reason under the card reads as the explanation, not a dead control.
-                                rewardCardRefs.current
-                                  .get(reward.id)
-                                  ?.animate(
-                                    [
-                                      { transform: "translateX(0)" },
-                                      { transform: "translateX(-4px)" },
-                                      { transform: "translateX(4px)" },
-                                      { transform: "translateX(0)" },
-                                    ],
-                                    { duration: 280, easing: "ease-in-out" }
-                                  );
-                              }}
-                              className={`flex min-h-12 w-full items-center gap-3 rounded-2xl border px-3 text-left text-sm transition-colors ${
-                                selected
-                                  ? "border-[var(--gold)] bg-[var(--gold-soft)]"
-                                  : check.eligible
-                                    ? "border-[var(--border)] bg-[var(--bg-card)] hover:border-[var(--gold)]"
-                                    : "border-[var(--border)] bg-[var(--bg-card)] opacity-60"
-                              }`}
-                            >
-                              <span className="min-w-0 flex-1">
-                                <span className="block font-medium">{reward.name}</span>
-                                <span className="mt-0.5 block text-xs text-[var(--text-muted)]">
-                                  {reward.pointsCost.toLocaleString()} points · {describeRewardValue(reward)}
-                                  {check.eligible
-                                    ? ` · saves ${formatMoney(check.discount)}`
-                                    : ` · ${check.reason ?? "Not applicable to this order"}`}
-                                </span>
-                              </span>
-                              {selected ? (
-                                <Check className="h-4 w-4 shrink-0 text-[var(--gold-bright)]" aria-hidden />
-                              ) : (
-                                <span
-                                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
-                                    check.eligible
-                                      ? "border-[var(--gold)] text-[var(--gold-bright)]"
-                                      : "border-[var(--border)] text-[var(--text-muted)]"
-                                  }`}
-                                >
-                                  {check.eligible ? "Eligible" : "Locked"}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                        {selectedRewardChoice && (
-                          <button
-                            type="button"
-                            onClick={() => setSelectedRewardId(null)}
-                            className="justify-self-start text-xs font-semibold text-[var(--gold-bright)] hover:underline"
-                          >
-                            Remove reward
-                          </button>
-                        )}
-                      </div>
-                    ) : customerPhone.trim().length >= 6 ? (
-                      <p className="mt-3 text-sm text-[var(--text-muted)]">
-                        This number isn&apos;t on Café Foodizo Rewards yet.{" "}
-                        <Link href={paths.rewardsJoin()} className="font-semibold text-[var(--gold-bright)] hover:underline">
-                          Create an account
-                        </Link>{" "}
-                        to earn points on this order.
-                      </p>
-                    ) : (
-                      <p className="mt-3 text-sm text-[var(--text-muted)]">
-                        Add your phone number above to check your points and apply rewards.
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
 
               <aside className="menu-card h-fit p-5 lg:sticky lg:top-28">
@@ -1831,18 +1561,13 @@ export function CustomerMenu({
                   <TotalRows
                     quote={checkoutQuote}
                     originalLabel="Original amount"
-                    discountLabel={
-                      selectedRewardChoice
-                        ? `Rewards discount · ${describeRewardValue(selectedRewardChoice.reward)}`
-                        : "Rewards discount"
-                    }
                     totalLabel="Final payable amount"
                   />
                 </div>
                 {error && (
                   <p
                     role="alert"
-                    className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-[var(--danger)]"
+                    className="mt-3 rounded-xl border border-[var(--danger)]/30 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)]"
                   >
                     {error}
                   </p>
@@ -1881,7 +1606,7 @@ export function CustomerMenu({
       {toast && (
         <div
           role="status"
-          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 truncate rounded-full bg-[var(--text)] px-4 py-2.5 text-sm font-medium text-[#fffaf3] shadow-lg lg:bottom-6"
+          className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] left-1/2 z-50 max-w-[calc(100vw-2rem)] -translate-x-1/2 truncate rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-4 py-2.5 text-sm font-medium text-[var(--text)] shadow-lg lg:bottom-6"
         >
           {toast}
         </div>
@@ -1893,12 +1618,10 @@ export function CustomerMenu({
 function TotalRows({
   quote,
   originalLabel = "Subtotal",
-  discountLabel = "Rewards discount",
   totalLabel = "Total",
 }: {
   quote: { subtotal: number; tax: number; total: number; taxRate: number; discount?: number };
   originalLabel?: string;
-  discountLabel?: string;
   totalLabel?: string;
 }) {
   return (
@@ -1907,12 +1630,6 @@ function TotalRows({
         <dt className="text-[var(--text-muted)]">{originalLabel}</dt>
         <dd className="font-medium tabular-nums">{formatMoney(quote.subtotal)}</dd>
       </div>
-      {quote.discount ? (
-        <div className="flex justify-between gap-3 text-[var(--gold-bright)]">
-          <dt className="font-semibold">{discountLabel}</dt>
-          <dd className="font-semibold tabular-nums">−{formatMoney(quote.discount)}</dd>
-        </div>
-      ) : null}
       <div className="flex justify-between gap-3">
         <dt className="text-[var(--text-muted)]">Tax ({Math.round(quote.taxRate * 100)}%)</dt>
         <dd className="tabular-nums">{formatMoney(quote.tax)}</dd>

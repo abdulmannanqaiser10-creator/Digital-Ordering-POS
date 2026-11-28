@@ -15,5 +15,8 @@
     "db:studio": "npm run db:studio --workspace=frontend",
     "db:reset": "npm run db:reset --workspace=frontend"
   },
-  "description": "Lexcore Solutions POS — staff dashboard, walk-in ordering, and embedded digital menu."
+  "description": "Lexcore Solutions POS — staff dashboard, walk-in ordering, and embedded digital menu.",
+  "dependencies": {
+    "recharts": "^2.15.0"
+  }
 }

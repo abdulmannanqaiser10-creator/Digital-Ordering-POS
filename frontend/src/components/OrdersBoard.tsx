@@ -658,7 +658,7 @@ export function OrdersBoard() {
     },
     {
       label: "Active / New",
-      value: `${pendingOrders.length} / ${newTodayCount}`,
+      value: `${pendingOrders.length} / ${counts.NEW ?? 0}`,
       icon: ChefHat,
       accent: "#1FAFC6",
       iconTone: "bg-[#E4F7FA] text-[#158A9C]",

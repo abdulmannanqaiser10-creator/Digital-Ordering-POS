@@ -385,7 +385,7 @@ export function DashboardAnalytics() {
                   <Legend
                     verticalAlign="bottom"
                     height={36}
-                    formatter={(value) => (
+                    formatter={(value: string) => (
                       <span className="text-xs text-[var(--text-muted)]">{value}</span>
                     )}
                   />

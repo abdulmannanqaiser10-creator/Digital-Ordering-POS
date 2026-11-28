@@ -30,18 +30,15 @@ export default function LoginPage() {
             Enter your PIN to open the kitchen dashboard.
           </p>
 
-            <div className="mt-6">
-              <Suspense
-                fallback={<p className="text-sm text-[var(--text-muted)]">Loading…</p>}
-              >
-                <LoginForm />
-              </Suspense>
-            </div>
+          <div className="mt-6">
+            <Suspense fallback={<p className="text-sm text-[var(--text-muted)]">Loading…</p>}>
+              <LoginForm />
+            </Suspense>
           </div>
         </div>
 
-        <p className="mt-6 text-center text-xs text-white/55">
-          © {new Date().getFullYear()} Lexcore Solutions
+        <p className="mt-6 text-center text-xs text-[var(--text-dim)]">
+          © {new Date().getFullYear()} Cafe Foodizo
         </p>
       </div>
     </div>

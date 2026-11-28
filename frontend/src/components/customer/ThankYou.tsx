@@ -1,38 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Gift } from "lucide-react";
 import { COFFEE } from "@/lib/coffee";
 import { orderFlowPaths } from "@/lib/order-pricing";
-import { pointsForOrder } from "@/lib/rewards-client";
 
 export function ThankYou({
   slug,
   tableNumber,
-  orderId,
 }: {
   slug: string;
   tableNumber: number;
   orderId: string;
 }) {
   const paths = orderFlowPaths(slug, tableNumber);
-  const [points, setPoints] = useState<number | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    pointsForOrder(slug, orderId)
-      .then((earned) => {
-        if (!cancelled && earned !== null) setPoints(earned);
-      })
-      .catch(() => {
-        // Keep the card hidden until real points come back from the server.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [orderId, slug]);
 
   return (
     <div className="menu-theme relative min-h-screen overflow-hidden">
@@ -52,24 +33,12 @@ export function ThankYou({
         </span>
         <h1 className="font-display mt-6 text-5xl sm:text-6xl">Thank You!</h1>
         <p className="mt-3 text-sm text-white/85 sm:text-base">Your support keeps us going.</p>
-        {points !== null && (
-          <div className="mt-8 w-full rounded-[1.5rem] bg-[var(--bg-card)] px-5 py-5 text-left text-[var(--text)] shadow-[var(--shadow)]">
-            <div className="flex items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--gold)]/15 text-[var(--gold)]">
-                <Gift className="h-5 w-5" aria-hidden />
-              </span>
-              <p className="text-sm leading-relaxed sm:text-base">
-                You&apos;ve earned <span className="font-semibold">{points} Points</span> with this order.
-              </p>
-            </div>
-            <Link href={paths.home} className="menu-btn mt-5">
-              Back to Home Page
-            </Link>
-          </div>
-        )}
+        <Link href={paths.home} className="menu-btn mt-8 max-w-xs">
+          Back to Home Page
+        </Link>
         <p className="mt-8 text-xs uppercase tracking-[0.18em] text-white/80">We Cook With Passion</p>
         <LeafFlourish />
-        <p className="font-script mt-2 text-4xl text-[#f3e0c2]">Good Food Good Vibes</p>
+        <p className="mt-2 font-display text-3xl text-[#f3e0c2]">Good Food Good Vibes</p>
       </div>
     </div>
   );

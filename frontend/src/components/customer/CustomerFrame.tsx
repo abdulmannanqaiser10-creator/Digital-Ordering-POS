@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   BellRing,
-  Gift,
   Home,
   ReceiptText,
   Search,
@@ -17,10 +16,10 @@ export function padTable(tableNumber: number) {
   return String(tableNumber).padStart(2, "0");
 }
 
-type View = "home" | "menu" | "item" | "cart" | "checkout" | "rewards";
+type View = "home" | "menu" | "item" | "cart" | "checkout" | "rewards" | "thanks" | "track" | "live";
 
 export function CustomerFrame({
-  slug,
+  slug: _slug,
   tableNumber,
   view,
   cartCount,
@@ -56,7 +55,6 @@ export function CustomerFrame({
   const tableLabel = `Table ${padTable(tableNumber)}`;
   const menuActive = view === "menu" || view === "item";
   const cartActive = view === "cart" || view === "checkout";
-  const rewardsHref = `/r/${encodeURIComponent(slug)}/t/${tableNumber}/rewards`;
 
   useEffect(() => {
     if (!serviceOpen) return;
@@ -78,20 +76,18 @@ export function CustomerFrame({
     { href: homeHref, label: "Home", active: view === "home" },
     { href: menuHref, label: "Menu", active: menuActive },
     { href: cartHref, label: "Cart", active: cartActive },
-    { href: rewardsHref, label: "Rewards", active: view === "rewards" },
   ];
 
   const tabs = [
     { href: homeHref, label: "Home", active: view === "home", icon: Home },
     { href: menuHref, label: "Menu", active: menuActive, icon: UtensilsCrossed },
     { href: cartHref, label: "Cart", active: cartActive, icon: ShoppingBag },
-    { href: rewardsHref, label: "Rewards", active: view === "rewards", icon: Gift },
   ];
 
   return (
     <div className="menu-theme min-h-screen overflow-x-clip">
       <header
-        className={`${hideNavigation ? "hidden " : ""}sticky top-0 z-40 border-b border-[var(--border)] bg-[rgba(11,29,54,0.94)] text-white backdrop-blur-xl`}
+        className={`${hideNavigation ? "hidden " : ""}sticky top-0 z-40 border-b border-[var(--border)] bg-[rgba(20,20,20,0.94)] text-[var(--text)] backdrop-blur-xl`}
       >
         <div className="page-shell mx-auto flex min-h-[var(--header-h)] max-w-6xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
           <Link href={homeHref} className="flex min-w-0 items-center gap-3 rounded-full">
@@ -109,7 +105,7 @@ export function CustomerFrame({
               <span className="font-display block truncate text-xl leading-none tracking-tight text-[var(--champagne)]">
                 {brandName}
               </span>
-              <span className="mt-1 block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.18em] text-white/65">
+              <span className="mt-1 block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--text-muted)]">
                 {tableLabel}
                 <span className="hidden sm:inline"> · We Cook With Passion</span>
               </span>
@@ -125,7 +121,7 @@ export function CustomerFrame({
                 className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                   link.active
                     ? "bg-[var(--gold)]/20 text-[var(--champagne)]"
-                    : "text-white/70 hover:bg-white/10 hover:text-white"
+                    : "text-[var(--text-muted)] hover:bg-[var(--gold-soft)] hover:text-[var(--gold-bright)]"
                 }`}
               >
                 {link.label}
@@ -138,7 +134,7 @@ export function CustomerFrame({
               <button
                 type="button"
                 onClick={onSearch}
-                className="menu-icon-btn border-white/20 bg-white/10 text-[var(--champagne)] hover:bg-white/18"
+                className="menu-icon-btn"
                 aria-label="Search the menu"
                 title="Search the menu"
               >
@@ -151,7 +147,7 @@ export function CustomerFrame({
                 <button
                   type="button"
                   onClick={() => setServiceOpen((open) => !open)}
-                  className="menu-icon-btn border-white/20 bg-white/10 text-[var(--champagne)] hover:bg-white/18"
+                  className="menu-icon-btn"
                   aria-label="Call waiter or request the bill"
                   aria-expanded={serviceOpen}
                   aria-haspopup="menu"
@@ -200,14 +196,14 @@ export function CustomerFrame({
 
             <Link
               href={cartHref}
-              className="menu-icon-btn relative border-white/20 bg-white/10 text-[var(--champagne)] hover:bg-white/18"
+              className="menu-icon-btn relative"
               aria-label={cartCount > 0 ? `Cart, ${cartCount} items` : "Cart"}
               aria-current={cartActive ? "page" : undefined}
               title="Cart"
             >
               <ShoppingBag className="h-5 w-5" aria-hidden />
               {cartCount > 0 && (
-                <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--gold)] px-1 text-[10px] font-bold leading-none text-[var(--navy)]">
+                <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--gold)] px-1 text-[10px] font-bold leading-none text-[var(--on-gold)]">
                   {cartCount > 99 ? "99+" : cartCount}
                 </span>
               )}

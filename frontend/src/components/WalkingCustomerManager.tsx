@@ -304,7 +304,7 @@ export function WalkingCustomerManager() {
         onConfirm={(options) => void printSavedReceipt(options)}
       />
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--glass-strong)] px-5 py-4 shadow-[var(--shadow)] backdrop-blur-sm">
-        <h1 className="font-display text-2xl text-[var(--gold-bright)] sm:text-3xl">Walk-in Customer</h1>
+        <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">Walk-in Customer</h1>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filter menu by category">
           {[{ id: ALL_CATEGORIES, name: "All" }, ...categoryChips].map((cat) => {
             const selected = cat.id === activeCategory;

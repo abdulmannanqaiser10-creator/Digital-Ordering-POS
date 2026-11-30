@@ -89,9 +89,12 @@ export function RewardsApp({
   const programPaused = Boolean(catalog?.program && !catalog.program.enabled);
 
   useEffect(() => {
-    setSessionPhone(readRewardSession(slug));
-    setCartCount(readCartCount(slug, tableNumber));
-    setReady(true);
+    const timer = window.setTimeout(() => {
+      setSessionPhone(readRewardSession(slug));
+      setCartCount(readCartCount(slug, tableNumber));
+      setReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [slug, tableNumber]);
 
   useEffect(() => {

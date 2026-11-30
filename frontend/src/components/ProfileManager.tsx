@@ -126,7 +126,7 @@ export function ProfileManager() {
 
   return (
     <div className="animate-fade-up">
-      <h1 className="font-display text-2xl text-[var(--navy)] sm:text-3xl">Settings</h1>
+      <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">Settings</h1>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
         Edit business details used on receipts and the kitchen dashboard.
       </p>

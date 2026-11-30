@@ -114,7 +114,8 @@ function clearPending(slug: string, orderIds: string[]) {
   writeRewardStorage("pending", slug, JSON.stringify(left));
 }
 
-export function rewardsEntryPath(slug: string, table: number, _orderId?: string) {
+export function rewardsEntryPath(slug: string, table: number, orderId?: string) {
+  void orderId;
   return orderFlowPaths(slug, table).home;
 }
 

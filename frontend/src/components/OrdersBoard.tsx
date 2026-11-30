@@ -644,33 +644,35 @@ export function OrdersBoard() {
       value: String(todayOrders.length),
       icon: ClipboardList,
       accent: "var(--gold)",
-      iconTone: "bg-[var(--gold)]/15 text-[var(--gold-bright)]",
+      iconTone: "bg-[var(--gold-soft)] text-[var(--gold-dim)]",
+      wash: "from-[var(--bg-card)] to-[var(--bg-elevated)]",
       sub: "Today",
     },
     {
       label: "Today's Revenue",
       value: formatMoney(todayRevenue),
       icon: DollarSign,
-      accent: "#12224F",
-      iconTone: "bg-[#E8EEFA] text-[#12224F]",
-      wash: "from-[#eef2fb] to-white",
+      accent: "var(--navy-mid)",
+      iconTone: "bg-[var(--bg-soft)] text-[var(--navy-mid)]",
+      wash: "from-[var(--bg-card)] to-[var(--bg-elevated)]",
       sub: "From today's orders",
     },
     {
       label: "Active / New",
       value: `${pendingOrders.length} / ${counts.NEW ?? 0}`,
       icon: ChefHat,
-      accent: "#1FAFC6",
-      iconTone: "bg-[#E4F7FA] text-[#158A9C]",
-      wash: "from-[#eefafc] to-white",
+      accent: "var(--info)",
+      iconTone: "bg-[var(--info)]/12 text-[var(--info)]",
+      wash: "from-[var(--bg-card)] to-[var(--bg-elevated)]",
       sub: "In queue · awaiting today",
     },
     {
       label: "Reported",
       value: String(completedCount),
       icon: Archive,
-      accent: "var(--gold-dim)",
-      iconTone: "bg-[var(--gold-dim)]/15 text-[var(--gold-bright)]",
+      accent: "var(--success)",
+      iconTone: "bg-[var(--success)]/12 text-[var(--success)]",
+      wash: "from-[var(--bg-card)] to-[var(--bg-elevated)]",
       sub: "Accepted and in Reports",
     },
   ];
@@ -972,7 +974,7 @@ export function OrdersBoard() {
         <div className="ui-card flex items-center justify-between gap-3 px-4 py-3.5">
           <div>
             <p className="text-xs font-medium text-[var(--text-muted)]">{format(now, "EEE, d MMM yyyy")}</p>
-            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--navy)] sm:text-3xl">
+            <p className="mt-1 font-display text-2xl font-bold tabular-nums text-[var(--text)] sm:text-3xl">
               {format(now, "hh:mm a")}
             </p>
           </div>

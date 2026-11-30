@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { COFFEE } from "@/lib/coffee";
 
 export function CoffeeImage({
@@ -15,14 +15,16 @@ export function CoffeeImage({
   priority?: boolean;
 }) {
   const [stage, setStage] = useState(0);
+  const [prevSrc, setPrevSrc] = useState(src);
   const candidates = Array.from(new Set([src, COFFEE.fallback].filter((value): value is string => Boolean(value))));
 
-  useEffect(() => {
+  if (src !== prevSrc) {
+    setPrevSrc(src);
     setStage(0);
-  }, [src]);
+  }
 
   if (stage >= candidates.length) {
-    return <div className={`bg-[#e7d7c4] ${className}`} role="img" aria-label={alt} />;
+    return <div className={`bg-[var(--bg-soft)] ${className}`} role="img" aria-label={alt} />;
   }
 
   return (

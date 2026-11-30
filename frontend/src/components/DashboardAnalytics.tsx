@@ -70,14 +70,14 @@ type StatsPayload = {
 };
 
 const CHART_COLORS = [
-  "#D4AF37",
-  "#20BFA9",
-  "#101D40",
-  "#7C5CBF",
-  "#F59E0B",
-  "#16A36A",
-  "#EF4444",
-  "#3B82F6",
+  "#C6A15B",
+  "#3D3834",
+  "#A88845",
+  "#3F8F6B",
+  "#3C6E9F",
+  "#C98A2B",
+  "#B4443C",
+  "#7A6498",
 ];
 
 function TrendBadge({ pct }: { pct: number }) {
@@ -180,7 +180,7 @@ export function DashboardAnalytics() {
       sub: `${totals.monthOrders} orders · 30 days`,
       icon: Wallet,
       tone: "bg-[var(--gold-soft)] text-[var(--gold-dim)]",
-      accent: "#D4AF37",
+      accent: "var(--gold)",
       trend: totals.revenueChangePct,
     },
     {
@@ -188,8 +188,8 @@ export function DashboardAnalytics() {
       value: formatMoney(totals.expenses),
       sub: `COGS ${formatMoney(totals.cogs)} recorded`,
       icon: Coins,
-      tone: "bg-[var(--orange)]/12 text-[var(--orange)]",
-      accent: "#F59E0B",
+      tone: "bg-[var(--warning)]/12 text-[var(--warning)]",
+      accent: "var(--warning)",
       trend: totals.expenseChangePct,
     },
     {
@@ -201,7 +201,7 @@ export function DashboardAnalytics() {
         totals.netProfit >= 0
           ? "bg-[var(--success)]/12 text-[var(--success)]"
           : "bg-[var(--danger)]/12 text-[var(--danger)]",
-      accent: totals.netProfit >= 0 ? "#16A36A" : "#EF4444",
+      accent: totals.netProfit >= 0 ? "var(--success)" : "var(--danger)",
       trend: totals.profitChangePct,
     },
     {
@@ -210,23 +210,23 @@ export function DashboardAnalytics() {
       sub: "In your CRM",
       icon: Users,
       tone: "bg-[var(--purple)]/12 text-[var(--purple)]",
-      accent: "#7C5CBF",
+      accent: "var(--purple)",
     },
     {
       label: "Staff / Waiters",
       value: String(totals.staff),
       sub: "Active team members",
       icon: ConciergeBell,
-      tone: "bg-[var(--teal)]/12 text-[var(--teal)]",
-      accent: "#20BFA9",
+      tone: "bg-[var(--info)]/12 text-[var(--info)]",
+      accent: "var(--info)",
     },
     {
       label: "Menu Items",
       value: String(totals.products),
       sub: "Available products",
       icon: Package,
-      tone: "bg-[var(--navy)]/10 text-[var(--navy-mid)] dark:bg-white/10 dark:text-[var(--gold-champagne)]",
-      accent: "#101D40",
+      tone: "bg-[var(--bg-soft)] text-[var(--navy-mid)]",
+      accent: "var(--navy-mid)",
     },
     {
       label: "Pending Tasks",
@@ -234,15 +234,15 @@ export function DashboardAnalytics() {
       sub: "Open kitchen / floor orders",
       icon: ClipboardList,
       tone: "bg-[var(--info)]/12 text-[var(--info)]",
-      accent: "#20BFA9",
+      accent: "var(--info)",
     },
     {
       label: "Today",
       value: formatMoney(totals.todayRevenue),
       sub: `${totals.todayOrders} orders today`,
       icon: TrendingUp,
-      tone: "bg-[var(--gold)]/15 text-[var(--gold-dim)]",
-      accent: "#D4AF37",
+      tone: "bg-[var(--gold-soft)] text-[var(--gold-dim)]",
+      accent: "var(--gold)",
     },
   ];
 
@@ -302,7 +302,7 @@ export function DashboardAnalytics() {
                 <XAxis dataKey="label" tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false} tickLine={false} />
                 <YAxis tick={{ fill: "var(--text-dim)", fontSize: 11 }} axisLine={false} tickLine={false} width={48} />
                 <Tooltip content={<ChartTooltip />} />
-                <Bar dataKey="revenue" name="Revenue" radius={[8, 8, 4, 4]} fill="#D4AF37" />
+                <Bar dataKey="revenue" name="Revenue" radius={[8, 8, 4, 4]} fill="var(--gold)" />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -318,8 +318,8 @@ export function DashboardAnalytics() {
               <AreaChart data={monthlyTrend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="lexRevenue" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#20BFA9" stopOpacity={0.45} />
-                    <stop offset="100%" stopColor="#20BFA9" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#C6A15B" stopOpacity={0.45} />
+                    <stop offset="100%" stopColor="#C6A15B" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
@@ -337,7 +337,7 @@ export function DashboardAnalytics() {
                   type="monotone"
                   dataKey="revenue"
                   name="Revenue"
-                  stroke="#20BFA9"
+                  stroke="var(--gold)"
                   strokeWidth={2.5}
                   fill="url(#lexRevenue)"
                 />

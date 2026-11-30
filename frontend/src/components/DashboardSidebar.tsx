@@ -108,7 +108,7 @@ export function DashboardSidebar({
 
   return (
     <aside
-      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col border-r border-[var(--border)] bg-[var(--bg-sidebar)] backdrop-blur-2xl lg:flex ${
+      className={`dashboard-sidebar fixed inset-y-0 left-0 z-50 hidden h-dvh min-h-0 flex-col lg:flex ${
         ready ? "transition-[width] duration-200 ease-out" : ""
       } ${collapsed ? "w-[84px]" : "w-[268px]"}`}
       data-collapsed={collapsed}
@@ -119,7 +119,7 @@ export function DashboardSidebar({
           collapsed ? "flex-col gap-2 px-2" : "gap-3 px-3.5"
         }`}
       >
-        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[var(--gold)]/40 bg-[var(--bg)] shadow-[var(--shadow)]">
+        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-xl border border-[var(--gold)]/40 bg-[#0c0a09] shadow-[var(--shadow)]">
           <Image
             src="/logo.png"
             alt="Cafe Foodizo"
@@ -131,10 +131,10 @@ export function DashboardSidebar({
         </div>
         {!collapsed && (
           <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-lg leading-tight text-[var(--gold-bright)]">
+            <p className="truncate font-display text-lg leading-tight text-[var(--gold-champagne)]">
               Cafe Foodizo
             </p>
-            <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-dim)]">
+            <p className="text-[10px] uppercase tracking-[0.2em] text-white/40">
               We Cook With Passion
             </p>
           </div>
@@ -144,7 +144,7 @@ export function DashboardSidebar({
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--bg-soft)] text-[var(--text-muted)] transition hover:border-[var(--gold)]/50 hover:text-[var(--gold-bright)]"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] border border-white/10 bg-white/[0.04] text-white/55 transition hover:border-[var(--gold)]/45 hover:text-[var(--gold-champagne)]"
         >
           {collapsed ? (
             <PanelLeftOpen className="h-4 w-4" />
@@ -170,12 +170,12 @@ export function DashboardSidebar({
               title={collapsed ? item.label : undefined}
               aria-label={item.label}
               aria-current={isActive ? "page" : undefined}
-              className={`group relative flex items-center rounded-xl text-[13px] transition duration-200 ${
+              className={`group relative flex min-h-11 items-center rounded-xl text-[13px] transition duration-200 ${
                 collapsed ? "justify-center px-2 py-2.5" : "gap-3 px-3 py-2.5"
               } ${
                 isActive
-                  ? "bg-[var(--gold)]/15 font-semibold text-[var(--gold-bright)]"
-                  : "text-[var(--text-muted)] hover:bg-[var(--gold)]/8 hover:text-[var(--text)]"
+                  ? "bg-[var(--gold)]/18 font-semibold text-[var(--gold-champagne)]"
+                  : "text-white/55 hover:bg-white/[0.06] hover:text-[#f5f0e6]"
               }`}
             >
               {isActive && (
@@ -195,7 +195,7 @@ export function DashboardSidebar({
         <div className="border-t border-white/10 p-3.5">
           <div className="rounded-xl border border-[var(--gold)]/20 bg-white/[0.04] px-3 py-2.5 backdrop-blur-sm">
             <p className="text-[10px] uppercase tracking-[0.18em] text-white/35">Enterprise POS</p>
-            <p className="mt-1 text-xs font-medium text-[var(--gold-champagne)]/90">Lexcore Solutions</p>
+            <p className="mt-1 text-xs font-medium text-[var(--gold-champagne)]">Lexcore Solutions</p>
           </div>
         </div>
       )}
@@ -211,9 +211,9 @@ export function DashboardMobileNav({ active }: { active: NavKey }) {
           key={item.key}
           href={item.href}
           aria-current={isNavActive(active, item.key) ? "page" : undefined}
-          className={`shrink-0 rounded-lg px-3 py-1.5 text-xs transition ${
+          className={`inline-flex min-h-11 shrink-0 items-center rounded-[10px] px-3 py-2 text-xs transition ${
             isNavActive(active, item.key)
-              ? "bg-[var(--gold)]/20 font-semibold text-[var(--gold-bright)]"
+              ? "bg-[var(--gold-soft)] font-semibold text-[var(--gold-dim)]"
               : "text-[var(--text-muted)] hover:text-[var(--text)]"
           }`}
         >

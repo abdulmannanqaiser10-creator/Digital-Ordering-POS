@@ -396,7 +396,7 @@ export function MenuManager() {
       )}
 
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text)]">Menu</h1>
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--text)]">Menu</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Manage menu items. Changes appear on the customer menu automatically.
           Unavailable items are hidden from customers. Use Categories in the sidebar to organize groups.

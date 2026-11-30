@@ -17,9 +17,10 @@ const sizes = {
 export function BrandLogo({
   size = "md",
   showWordmark = false,
-  onDark = false,
+  onDark: _onDark = false,
   className = "",
 }: BrandLogoProps) {
+  void _onDark;
   const s = sizes[size];
   const darkPlate = size === "hero" || size === "lg";
 

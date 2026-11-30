@@ -22,6 +22,17 @@ type ThemeContextValue = {
 const STORAGE_KEY = "lexcore-theme";
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+function readStoredTheme(): ThemeMode {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "dark" || stored === "light") return stored;
+    if (window.matchMedia("(prefers-color-scheme: dark)").matches) return "dark";
+  } catch {
+    /* ignore */
+  }
+  return "light";
+}
+
 function applyTheme(mode: ThemeMode) {
   const root = document.documentElement;
   root.dataset.theme = mode;
@@ -34,20 +45,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    let initial: ThemeMode = "light";
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored === "dark" || stored === "light") {
-        initial = stored;
-      } else if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        initial = "dark";
-      }
-    } catch {
-      /* ignore */
-    }
+    const initial = readStoredTheme();
     applyTheme(initial);
-    setThemeState(initial);
-    setReady(true);
+    const timer = window.setTimeout(() => {
+      setThemeState(initial);
+      setReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const setTheme = useCallback((mode: ThemeMode) => {

@@ -14,7 +14,6 @@ import {
   GlassWater,
   Heart,
   IceCream,
-  Loader2,
   MapPin,
   Minus,
   Plus,

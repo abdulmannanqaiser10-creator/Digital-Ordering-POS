@@ -259,7 +259,7 @@ export function ReservationsManager() {
             <CalendarClock className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-2xl text-[var(--gold-bright)] sm:text-3xl">
+            <h1 className="font-display text-2xl text-[var(--text)] sm:text-3xl">
               Reservations
             </h1>
             <p className="mt-0.5 text-sm text-[var(--text-muted)]">

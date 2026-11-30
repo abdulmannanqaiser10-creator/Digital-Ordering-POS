@@ -6,7 +6,6 @@ import { orderFlowPaths } from "@/lib/order-pricing";
 import { padTable } from "@/components/customer/CustomerFrame";
 
 export function OrderStatus({
-  orderId,
   orderNumber,
   slug,
   tableNumber,

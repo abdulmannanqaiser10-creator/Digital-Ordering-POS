@@ -79,7 +79,7 @@ function MetricCard({
           <p className="text-xs font-medium uppercase tracking-wider text-[var(--text-muted)]">
             {label}
           </p>
-          <p className="font-display mt-1.5 truncate text-2xl text-[var(--gold-bright)] sm:text-[1.65rem]">
+          <p className="font-display mt-1.5 truncate text-2xl text-[var(--text)] sm:text-[1.65rem]">
             {value}
           </p>
           {sub && <p className="mt-1 text-xs text-[var(--text-dim)]">{sub}</p>}
@@ -185,7 +185,7 @@ export function DashboardPerformanceSection() {
     <div className="animate-fade-up space-y-6">
       <section className="space-y-4">
         <div>
-          <h2 className="font-display text-xl text-[var(--gold-bright)] sm:text-2xl">
+          <h2 className="font-display text-xl text-[var(--text)] sm:text-2xl">
             Best Seller Categories Performance
           </h2>
           <p className="mt-0.5 text-sm text-[var(--text-muted)]">
@@ -292,7 +292,7 @@ export function RecentOrdersSection() {
   return (
     <section className="card overflow-hidden">
       <div className="border-b border-[var(--border)] px-4 py-3 sm:px-5">
-        <h2 className="font-display text-xl text-[var(--gold-bright)] sm:text-2xl">Recent Orders</h2>
+        <h2 className="font-display text-xl text-[var(--text)] sm:text-2xl">Recent Orders</h2>
         <p className="text-xs text-[var(--text-muted)]">Latest 8 across the café</p>
       </div>
       {data.recentOrders.length === 0 ? (
@@ -317,14 +317,14 @@ export function RecentOrdersSection() {
                   key={o.id}
                   className="border-b border-[var(--border)]/70 last:border-0 hover:bg-[var(--bg-soft)]/40"
                 >
-                  <td className="px-4 py-3 font-medium text-[var(--gold-bright)] sm:px-5">
+                  <td className="px-4 py-3 font-medium text-[var(--gold-dim)] sm:px-5">
                     #{o.orderNumber}
                   </td>
                   <td className="px-4 py-3 text-[var(--text)]">
                     {customerDisplayName(o.customerName) || "—"}
                   </td>
                   <td className="px-4 py-3">
-                    <span className="inline-flex rounded-md bg-[var(--gold)]/15 px-2 py-0.5 text-xs font-medium text-[var(--gold-bright)]">
+                    <span className="inline-flex rounded-md bg-[var(--gold-soft)] px-2 py-0.5 text-xs font-medium text-[var(--gold-dim)]">
                       {statusLabel(o.status)}
                     </span>
                   </td>

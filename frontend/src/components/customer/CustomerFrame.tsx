@@ -19,7 +19,7 @@ export function padTable(tableNumber: number) {
 type View = "home" | "menu" | "item" | "cart" | "checkout" | "rewards" | "thanks" | "track" | "live";
 
 export function CustomerFrame({
-  slug: _slug,
+  slug,
   tableNumber,
   view,
   cartCount,
@@ -49,6 +49,7 @@ export function CustomerFrame({
   };
   children: React.ReactNode;
 }) {
+  void slug;
   const [serviceOpen, setServiceOpen] = useState(false);
   const serviceRef = useRef<HTMLDivElement>(null);
   const brandName = restaurantName?.trim() || "Café Foodizo";

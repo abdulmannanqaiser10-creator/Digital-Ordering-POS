@@ -72,26 +72,41 @@ the same value. `frontend/.env.local` holds the rest.
 | `REPORTS_PIN`         | PIN guarding the Reports page                         |
 | `NEXT_PUBLIC_APP_URL` | Public URL of this app                                |
 | `NEXT_PUBLIC_SITE_URL`| Deployed Digital Menu URL                              |
-| `CRON_SECRET`         | Secret used to authenticate reservation archival cron |
+| `CRON_SECRET`         | Secret for authenticated manual archive endpoint calls |
 
 ## Reservation archive and Recent Orders
 
 Reservations remain in the database with their payment and item history. Once a
-reservation time is 12 hours old, a 15-minute Vercel Cron job marks it as moved;
-the Recent Orders feed then displays it alongside regular orders. The migration
-is additive and safe to re-run. Apply it from `Digital-Ordering-POS/frontend/`
-before deploying the code:
+reservation time is 12 hours old, a 15-minute Neon `pg_cron` job marks it as
+moved; the Recent Orders feed then displays it alongside regular orders. The
+schema migration is additive and safe to re-run. Apply it from
+`Digital-Ordering-POS/frontend/` before deploying the code:
 
 ```bash
 npx prisma db execute --file prisma/additive-reservation-archive.sql --schema prisma/schema.prisma
 ```
 
-Set `CRON_SECRET` in the existing `foodizo-pos` Vercel project for Production
-and Preview. Generate a long random value and use the same value locally if
-running the cron route by hand. The Vercel cron sends it as
-`Authorization: Bearer <CRON_SECRET>`. The first cron run also marks all
-pre-existing reservations older than 12 hours; no rows or payment records are
-deleted.
+Neon requires `pg_cron` to be enabled for the database before installing the
+extension. Set the endpoint's `cron.database_name` parameter to the database
+name in Neon, restart the compute, then run
+`frontend/prisma/reservation-archive-pg-cron.sql` against that database. See
+[Neon's pg_cron setup](https://neon.com/docs/extensions/pg_cron) for the API
+steps. From `Digital-Ordering-POS/frontend/`, run:
+
+```bash
+npx prisma db execute --file prisma/reservation-archive-pg-cron.sql --schema prisma/schema.prisma
+```
+
+The script replaces any prior job with the same name and schedules one job
+every 15 minutes. Keep the Neon compute active: `pg_cron` does not run while
+the compute is suspended or scaled to zero, which may incur compute charges.
+
+The archive API route remains available for manual use and requires
+`CRON_SECRET` in the existing `foodizo-pos` Vercel project; send it as
+`Authorization: Bearer <CRON_SECRET>`. The database job uses the database
+owner's PostgreSQL permissions instead of an HTTP secret. Its first run also
+marks all pre-existing reservations older than 12 hours; no rows or payment
+records are deleted.
 
 ## Notes
 

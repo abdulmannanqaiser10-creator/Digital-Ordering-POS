@@ -37,3 +37,24 @@ export async function generateOrderNumber(restaurantId: string, slug: string): P
 
   return `${prefix}-${String(max + 1).padStart(4, "0")}`;
 }
+
+/** Next reservation number for a restaurant, e.g. RSV-0001. */
+export async function generateReservationOrderNumber(restaurantId: string): Promise<string> {
+  const existing = await prisma.reservation.findMany({
+    where: {
+      restaurantId,
+      orderNumber: { startsWith: "RSV-" },
+    },
+    select: { orderNumber: true },
+  });
+
+  let max = 0;
+  for (const row of existing) {
+    const match = row.orderNumber?.match(/^RSV-(\d+)$/);
+    if (!match) continue;
+    const n = Number.parseInt(match[1], 10);
+    if (!Number.isNaN(n) && n > max) max = n;
+  }
+
+  return `RSV-${String(max + 1).padStart(4, "0")}`;
+}

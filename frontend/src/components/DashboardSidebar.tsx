@@ -132,7 +132,7 @@ export function DashboardSidebar({
         {!collapsed && (
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-lg leading-tight text-[var(--gold-champagne)]">
-              Cafe Foodizo
+              Café Foodizo
             </p>
             <p className="text-[10px] uppercase tracking-[0.2em] text-white/40">
               We Cook With Passion

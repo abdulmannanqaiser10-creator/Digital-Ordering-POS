@@ -689,7 +689,9 @@ export function CustomerMenu({
               </span>
             </div>
             <div className="relative flex h-full min-h-[22rem] flex-col justify-end p-5 text-white sm:min-h-[28rem] sm:p-8 lg:min-h-[34rem] lg:p-10">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-white/75">Welcome to</p>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.32em] text-[var(--gold-light)]">
+                We Cook With Passion
+              </p>
               <h1 className="menu-title mt-2 text-5xl text-white sm:text-7xl lg:text-8xl">{restaurant.name}</h1>
               <p className="mt-3 max-w-md text-sm leading-relaxed text-white/85 sm:text-base">
                 {restaurant.description || "We Cook With Passion."}

@@ -40,6 +40,22 @@ async function main() {
       console.log("Updated legacy 4AM branding on existing restaurant");
     }
 
+    const restaurants = await prisma.restaurant.findMany({ select: { id: true } });
+    const defaultRooms = [
+      { name: "Room 1", price: 10000, sortOrder: 1 },
+      { name: "Room 2", price: 15000, sortOrder: 2 },
+      { name: "Room 3", price: 20000, sortOrder: 3 },
+    ];
+    for (const r of restaurants) {
+      const roomCount = await prisma.privateRoom.count({ where: { restaurantId: r.id } });
+      if (roomCount === 0) {
+        await prisma.privateRoom.createMany({
+          data: defaultRooms.map((room) => ({ ...room, restaurantId: r.id, active: true })),
+        });
+        console.log(`Created default private rooms for restaurant ${r.id}`);
+      }
+    }
+
     if (first) {
       const tableOne = await prisma.table.findFirst({
         where: { restaurantId: first.id, tableNumber: 1 },

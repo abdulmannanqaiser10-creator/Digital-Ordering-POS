@@ -1,153 +1,142 @@
 @import "tailwindcss";
 
 /*
-  Café Foodizo — luxury design system
-  Light (default) + dark via html[data-theme] / .dark
-  Brand gold kept and refined; charcoal primary; warm off-white surfaces.
+  Café Foodizo — logo-aligned luxury design system
+  Default = deep black + metallic gold (matches logo).
+  Optional light theme via html[data-theme="light"].
 */
 :root {
-  /* Surfaces */
-  --bg: #faf7f2;
-  --background: #faf7f2;
-  --bg-elevated: #fffcfa;
-  --bg-card: #ffffff;
-  --surface: #ffffff;
-  --bg-soft: #f3ede4;
-  --bg-sidebar: #14110f;
-  --bg-sidebar-deep: #0c0a09;
+  --bg-primary: #0b0b0b;
+  --bg-secondary: #141414;
+  --bg: #0b0b0b;
+  --background: #0b0b0b;
+  --bg-elevated: #141414;
+  --bg-card: #1a1a1a;
+  --surface: #1a1a1a;
+  --bg-soft: #222222;
+  --bg-sidebar: #0b0b0b;
+  --bg-sidebar-deep: #050505;
 
-  /* Brand */
-  --primary: #14110f;
-  --gold: #c6a15b;
-  --accent: #c6a15b;
-  /* Readable on light surfaces (WCAG AA for body/UI text) */
-  --gold-bright: #8f7340;
-  --gold-dim: #a88845;
-  --gold-soft: rgba(198, 161, 91, 0.14);
-  --gold-champagne: #c6a15b;
-  --champagne: #c6a15b;
-  --soft-gold: #a88845;
-  --on-gold: #14110f;
+  --gold-light: #f5d77a;
+  --gold: #d4af37;
+  --gold-dark: #a67c00;
+  --accent: #d4af37;
+  --gold-bright: #f5d77a;
+  --gold-dim: #a67c00;
+  --gold-soft: rgba(212, 175, 55, 0.16);
+  --gold-champagne: #f5d77a;
+  --champagne: #f5d77a;
+  --soft-gold: #a67c00;
+  --gold-gradient: linear-gradient(135deg, #f5d77a 0%, #d4af37 50%, #a67c00 100%);
+  --on-gold: #0b0b0b;
+  --primary: #0b0b0b;
 
-  /* Legacy navy aliases → charcoal */
-  --navy: #14110f;
-  --navy-deep: #0c0a09;
-  --navy-mid: #3d3834;
+  --navy: #0b0b0b;
+  --navy-deep: #050505;
+  --navy-mid: #a8a292;
 
-  /* Text */
-  --text: #1c1917;
-  --text-muted: #6b6560;
-  --text-dim: #8a837c;
+  --text-primary: #f8f4e9;
+  --text: #f8f4e9;
+  --text-muted: #a8a292;
+  --text-dim: #7a746c;
 
-  /* Borders & chrome */
-  --border: #e8e1d6;
-  --border-strong: #d4cbbc;
+  --border: rgba(212, 175, 55, 0.25);
+  --border-strong: rgba(212, 175, 55, 0.4);
 
-  /* Status (muted, elegant) */
-  --success: #3f8f6b;
-  --warning: #c98a2b;
-  --orange: #c98a2b;
-  --danger: #b4443c;
-  --info: #3c6e9f;
-  --purple: #7a6498;
-  --teal: #3f8f6b;
-  --coral: #c6a15b;
+  --success: #2ecc71;
+  --warning: #f39c12;
+  --orange: #f39c12;
+  --danger: #e74c3c;
+  --info: #5b8def;
+  --purple: #9b7bd4;
+  --teal: #d4af37;
+  --coral: #f5d77a;
 
-  /* Charts */
-  --chart-1: #c6a15b;
-  --chart-2: #3d3834;
-  --chart-3: #a88845;
-  --chart-4: #3f8f6b;
-  --chart-5: #3c6e9f;
-  --chart-6: #b4443c;
-  --chart-teal: #3f8f6b;
-  --chart-coral: #c6a15b;
-  --chart-blue: #3c6e9f;
-  --chart-violet: #7a6498;
-  --chart-emerald: #3f8f6b;
-  --chart-amber: #c98a2b;
+  --chart-1: #d4af37;
+  --chart-2: #f5d77a;
+  --chart-3: #a67c00;
+  --chart-4: #2ecc71;
+  --chart-5: #f8f4e9;
+  --chart-6: #e74c3c;
+  --chart-teal: #d4af37;
+  --chart-coral: #f5d77a;
+  --chart-blue: #a67c00;
+  --chart-violet: #8f7340;
+  --chart-emerald: #2ecc71;
+  --chart-amber: #f39c12;
 
-  /* Effects */
-  --shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 16px rgba(28, 25, 23, 0.05);
-  --shadow-md: 0 8px 28px rgba(28, 25, 23, 0.08);
-  --shadow-lift: 0 12px 32px rgba(28, 25, 23, 0.1);
-  --glass: rgba(255, 252, 250, 0.72);
-  --glass-strong: rgba(255, 255, 255, 0.86);
-  --glass-bg: rgba(255, 252, 250, 0.78);
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.55);
+  --shadow-lift: 0 12px 36px rgba(212, 175, 55, 0.12);
+  --glass: rgba(26, 26, 26, 0.72);
+  --glass-strong: rgba(20, 20, 20, 0.88);
+  --glass-bg: rgba(11, 11, 11, 0.82);
   --glass-blur: 16px;
-  --ring: 0 0 0 3px rgba(198, 161, 91, 0.28);
-  --overlay: rgba(20, 17, 15, 0.45);
+  --ring: 0 0 0 3px rgba(212, 175, 55, 0.32);
+  --overlay: rgba(0, 0, 0, 0.6);
 
-  /* Radius & layout */
   --radius: 1rem;
   --radius-md: 0.625rem;
   --radius-sm: 0.5rem;
   --dashboard-sidebar-width: 268px;
 }
 
+html[data-theme="light"] {
+  --bg-primary: #faf7f2;
+  --bg-secondary: #fffcfa;
+  --bg: #faf7f2;
+  --background: #faf7f2;
+  --bg-elevated: #fffcfa;
+  --bg-card: #ffffff;
+  --surface: #ffffff;
+  --bg-soft: #f3ede4;
+  --bg-sidebar: #0b0b0b;
+  --bg-sidebar-deep: #050505;
+
+  --gold: #d4af37;
+  --accent: #d4af37;
+  --gold-light: #f5d77a;
+  --gold-dark: #a67c00;
+  --gold-bright: #8f7340;
+  --gold-dim: #a67c00;
+  --gold-soft: rgba(212, 175, 55, 0.14);
+  --gold-champagne: #d4af37;
+  --champagne: #d4af37;
+  --soft-gold: #a67c00;
+  --on-gold: #0b0b0b;
+  --primary: #0b0b0b;
+
+  --navy: #0b0b0b;
+  --navy-deep: #050505;
+  --navy-mid: #3d3834;
+
+  --text-primary: #1c1917;
+  --text: #1c1917;
+  --text-muted: #6b6560;
+  --text-dim: #8a837c;
+
+  --border: #e8e1d6;
+  --border-strong: #d4cbbc;
+
+  --success: #2ecc71;
+  --warning: #f39c12;
+  --orange: #f39c12;
+  --danger: #e74c3c;
+  --info: #3c6e9f;
+
+  --shadow: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 16px rgba(28, 25, 23, 0.05);
+  --shadow-md: 0 8px 28px rgba(28, 25, 23, 0.08);
+  --shadow-lift: 0 12px 32px rgba(28, 25, 23, 0.1);
+  --glass: rgba(255, 252, 250, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.86);
+  --glass-bg: rgba(255, 252, 250, 0.78);
+  --ring: 0 0 0 3px rgba(212, 175, 55, 0.28);
+  --overlay: rgba(11, 11, 11, 0.45);
+}
+
 html[data-theme="dark"],
 html.dark {
-  --bg: #0c0a09;
-  --background: #0c0a09;
-  --bg-elevated: #14110f;
-  --bg-card: #1a1714;
-  --surface: #1a1714;
-  --bg-soft: #221e1a;
-  --bg-sidebar: #0c0a09;
-  --bg-sidebar-deep: #050403;
-
-  --primary: #f5f0e6;
-  --gold: #c6a15b;
-  --accent: #c6a15b;
-  --gold-bright: #e6c982;
-  --gold-dim: #b89550;
-  --gold-soft: rgba(198, 161, 91, 0.16);
-  --gold-champagne: #e6c982;
-  --champagne: #e6c982;
-  --soft-gold: #b89550;
-  --on-gold: #0c0a09;
-
-  --navy: #0c0a09;
-  --navy-deep: #050403;
-  --navy-mid: #a8a29a;
-
-  --text: #f5f0e6;
-  --text-muted: #a8a29a;
-  --text-dim: #7a746c;
-
-  --border: rgba(198, 161, 91, 0.18);
-  --border-strong: rgba(198, 161, 91, 0.35);
-
-  --success: #4fa97f;
-  --warning: #d4a017;
-  --orange: #d4a017;
-  --danger: #e05a5a;
-  --info: #5b8def;
-  --purple: #9b7bd4;
-  --teal: #c6a15b;
-  --coral: #e6c982;
-
-  --chart-1: #c6a15b;
-  --chart-2: #e6c982;
-  --chart-3: #b89550;
-  --chart-4: #4fa97f;
-  --chart-5: #5b8def;
-  --chart-6: #e05a5a;
-  --chart-teal: #c6a15b;
-  --chart-coral: #e6c982;
-  --chart-blue: #b89550;
-  --chart-violet: #8f7340;
-  --chart-emerald: #d4b86a;
-  --chart-amber: #a88b3f;
-
-  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-  --shadow-md: 0 8px 28px rgba(0, 0, 0, 0.55);
-  --shadow-lift: 0 12px 36px rgba(0, 0, 0, 0.5);
-  --glass: rgba(26, 23, 20, 0.55);
-  --glass-strong: rgba(20, 17, 15, 0.78);
-  --glass-bg: rgba(20, 17, 15, 0.72);
-  --ring: 0 0 0 3px rgba(198, 161, 91, 0.32);
-  --overlay: rgba(0, 0, 0, 0.55);
+  /* Same as :root brand palette (logo dark) */
 }
 
 @theme inline {
@@ -266,16 +255,18 @@ h3 {
   gap: 0.4rem;
   min-height: 2.75rem;
   border-radius: var(--radius-md);
-  background: var(--gold);
+  background: var(--gold-gradient);
   color: var(--on-gold);
   font-size: 0.875rem;
   font-weight: 600;
   padding: 0.6rem 1.1rem;
-  transition: filter 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease, opacity 0.18s ease;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  transition: filter 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease, opacity 0.22s ease;
 }
 .btn-primary:hover:not(:disabled) {
   filter: brightness(1.06);
-  box-shadow: 0 4px 16px rgba(198, 161, 91, 0.28);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(212, 175, 55, 0.28);
 }
 .btn-primary:active:not(:disabled) {
   transform: translateY(1px);
@@ -592,11 +583,11 @@ html.dark .ui-badge-navy {
 }
 
 .gold-gradient {
-  background: linear-gradient(135deg, #e8d5a8 0%, #c6a15b 45%, #a88845 100%);
+  background: var(--gold-gradient);
 }
 
 .gold-text {
-  background: linear-gradient(135deg, #e8d5a8, #c6a15b 55%, #a88845);
+  background: var(--gold-gradient);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

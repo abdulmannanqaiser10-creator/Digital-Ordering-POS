@@ -223,6 +223,18 @@ export function CustomerFrame({
         {children}
       </div>
 
+      <footer className="border-t border-[var(--border)] px-4 py-8 sm:px-6 lg:px-8">
+        <div className="page-shell mx-auto max-w-6xl text-center">
+          <p className="font-display text-lg text-[var(--champagne)]">{brandName}</p>
+          <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-[var(--text-muted)]">
+            We Cook With Passion
+          </p>
+          <p className="mt-4 text-xs text-[var(--text-dim)]">
+            Powered by Lexcore Solutions
+          </p>
+        </div>
+      </footer>
+
       {!hideNavigation && (
         <nav className="menu-bottom-nav" aria-label="Customer sections">
           {tabs.map((tab) => {

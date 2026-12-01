@@ -724,3 +724,197 @@ export async function printReservationReceipt(
     buildReservationReceiptHtml(reservation, restaurant, logo, paperMm)
   );
 }
+
+export type ReservationKot = {
+  id: string;
+  orderNumber?: string | null;
+  customerName: string;
+  reservedAt: string | Date;
+  roomName?: string | null;
+  notes?: string | null;
+  items: { itemName: string; quantity: number }[];
+};
+
+export function buildReservationKotHtml(
+  reservation: ReservationKot,
+  restaurant?: ReceiptRestaurant,
+  paperMm: ReceiptPaperWidth = 80
+): string {
+  const brand = restaurant?.name?.trim() || "Cafe Foodizo";
+  const billNo =
+    reservation.orderNumber?.trim() ||
+    `RSV-${reservation.id.slice(-8).toUpperCase()}`;
+  const lines = reservation.items
+    .map(
+      (i) => `<div class="kot-line">
+        <span class="kot-qty">${i.quantity}×</span>
+        <span class="kot-name">${escapeHtml(i.itemName)}</span>
+      </div>`
+    )
+    .join("");
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>KOT ${escapeHtml(billNo)}</title>
+  <style>${receiptStyle(paperMm)}</style>
+</head>
+<body>
+  <div class="receipt">
+    <p class="r-name">${escapeHtml(brand)}</p>
+    <p class="kot-banner center">KOT</p>
+    <p class="kot-copy center">RESERVATION · KITCHEN</p>
+    <hr class="dash" />
+    <table class="kv">
+      <tr><td class="k">Order</td><td class="v">${escapeHtml(billNo)}</td></tr>
+      <tr><td class="k">When</td><td class="v">${escapeHtml(formatDateTime(reservation.reservedAt))}</td></tr>
+      ${reservation.roomName ? `<tr><td class="k">Room</td><td class="v">${escapeHtml(reservation.roomName)}</td></tr>` : ""}
+      <tr><td class="k">Guest</td><td class="v">${escapeHtml(reservation.customerName)}</td></tr>
+    </table>
+    <hr class="dash" />
+    ${lines}
+    ${reservation.notes ? `<hr class="dash" /><p class="note"><strong>Note:</strong> ${escapeHtml(reservation.notes)}</p>` : ""}
+    <div class="feed"></div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function printReservationKot(
+  reservation: ReservationKot,
+  restaurant?: ReceiptRestaurant
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const paperMm: ReceiptPaperWidth = 80;
+  await printHtmlDocument(buildReservationKotHtml(reservation, restaurant, paperMm));
+}
+
+export type ReservationFinalBill = {
+  id: string;
+  orderNumber?: string | null;
+  customerName: string;
+  customerPhone: string;
+  reservedAt: string | Date;
+  roomName?: string | null;
+  roomPrice: number;
+  foodTotal: number;
+  totalAmount: number;
+  advancePayment: number;
+  remainingPayment: number;
+  status: string;
+  paymentHistory?: string | null;
+  items: ReceiptItem[];
+};
+
+function parseBillPaymentHistory(raw: string | null | undefined): { amount: number; method: string; at: string }[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (row): row is { amount: number; method: string; at: string } =>
+          typeof row === "object" &&
+          row !== null &&
+          typeof (row as { amount: unknown }).amount === "number"
+      )
+      .map((row) => ({
+        amount: row.amount,
+        method: String((row as { method?: string }).method || "CASH"),
+        at: String((row as { at?: string }).at || ""),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export function buildReservationFinalBillHtml(
+  reservation: ReservationFinalBill,
+  restaurant?: ReceiptRestaurant,
+  logoSrc?: string | null,
+  paperMm: ReceiptPaperWidth = 80
+): string {
+  const brand = restaurant?.name?.trim() || "Cafe Foodizo";
+  const logo = logoSrc ? `<img class="logo" src="${logoSrc}" alt="" />` : "";
+  const billNo =
+    reservation.orderNumber?.trim() ||
+    `RSV-${reservation.id.slice(-8).toUpperCase()}`;
+
+  const rows = reservation.items
+    .map(
+      (i) => `<tr>
+        <td class="item">${escapeHtml(i.itemName)}<span class="unit">@ ${formatReceiptMoney(i.unitPrice)}</span></td>
+        <td class="n qty">${i.quantity}</td>
+        <td class="n amt">${formatReceiptMoney(i.subtotal)}</td>
+      </tr>`
+    )
+    .join("");
+
+  const history = parseBillPaymentHistory(reservation.paymentHistory);
+  const historyRows = history
+    .map(
+      (h) =>
+        `<tr><td class="l">${escapeHtml(h.method)} · ${escapeHtml(formatDateTime(h.at))}</td><td class="r">${formatReceiptMoney(h.amount)}</td></tr>`
+    )
+    .join("");
+
+  const foodTotal =
+    reservation.foodTotal > 0
+      ? reservation.foodTotal
+      : reservation.items.reduce((s, i) => s + i.subtotal, 0);
+
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Bill ${escapeHtml(billNo)}</title>
+  <style>${receiptStyle(paperMm)}</style>
+</head>
+<body>
+  <div class="receipt">
+    ${logo}
+    <p class="r-name">${escapeHtml(brand)}</p>
+    <p class="r-sub">WE COOK WITH PASSION</p>
+    <hr class="dash" />
+    <table class="kv">
+      <tr><td class="k">Bill</td><td class="v">${escapeHtml(billNo)}</td></tr>
+      <tr><td class="k">Guest</td><td class="v">${escapeHtml(reservation.customerName)}</td></tr>
+      <tr><td class="k">Phone</td><td class="v">${escapeHtml(reservation.customerPhone)}</td></tr>
+      <tr><td class="k">Reserved</td><td class="v">${escapeHtml(formatDateTime(reservation.reservedAt))}</td></tr>
+      ${reservation.roomName ? `<tr><td class="k">Room</td><td class="v">${escapeHtml(reservation.roomName)}</td></tr>` : ""}
+      <tr><td class="k">Status</td><td class="v">${escapeHtml(reservation.status)}</td></tr>
+    </table>
+    <hr class="dash" />
+    <table class="items">
+      <thead><tr><th>Item</th><th class="n qty">Qty</th><th class="n amt">Amt</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <hr class="dash" />
+    <table class="totals">
+      <tr><td class="l">Room charge</td><td class="r">${formatReceiptMoney(reservation.roomPrice)}</td></tr>
+      <tr><td class="l">Food total</td><td class="r">${formatReceiptMoney(foodTotal)}</td></tr>
+      <tr class="grand"><td class="l">GRAND TOTAL</td><td class="r">${formatReceiptMoney(reservation.totalAmount)}</td></tr>
+      <tr><td class="l">Paid</td><td class="r">${formatReceiptMoney(reservation.advancePayment)}</td></tr>
+      ${historyRows}
+      <tr class="grand"><td class="l">REMAINING</td><td class="r">${formatReceiptMoney(reservation.remainingPayment)}</td></tr>
+    </table>
+    <p class="thanks">THANK YOU</p>
+    <div class="lx"><p class="lx-text">POWERED BY <strong>LEXCORE SOLUTIONS</strong></p></div>
+    <div class="feed"></div>
+  </div>
+</body>
+</html>`;
+}
+
+export async function printReservationFinalBill(
+  reservation: ReservationFinalBill,
+  restaurant?: ReceiptRestaurant
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const paperMm: ReceiptPaperWidth = 80;
+  const logo = await loadLogoDataUri();
+  await printHtmlDocument(
+    buildReservationFinalBillHtml(reservation, restaurant, logo, paperMm)
+  );
+}

@@ -30,7 +30,7 @@ function readStoredTheme(): ThemeMode {
   } catch {
     /* ignore */
   }
-  return "light";
+  return "dark";
 }
 
 function applyTheme(mode: ThemeMode) {
@@ -41,7 +41,7 @@ function applyTheme(mode: ThemeMode) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [theme, setThemeState] = useState<ThemeMode>("dark");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {

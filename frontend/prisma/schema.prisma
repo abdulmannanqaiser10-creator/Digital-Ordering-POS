@@ -42,25 +42,56 @@ model Restaurant {
   rewardAccounts RewardAccount[]
   waiters       Waiter[]
   reservations  Reservation[]
+  privateRooms  PrivateRoom[]
+}
+
+/// Configurable banquet / private rooms for reservations (Room 1/2/3).
+model PrivateRoom {
+  id           String   @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  price        Float
+  sortOrder    Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  reservations Reservation[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, sortOrder])
 }
 
 model Reservation {
   id               String   @id @default(cuid())
   restaurantId     String
   restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orderNumber      String?
   customerName     String
   customerPhone    String
   reservedAt       DateTime
+  /// Grand total = roomPrice + foodTotal (legacy rows may only store food in totalAmount).
   totalAmount      Float
+  foodTotal        Float    @default(0)
+  roomId           String?
+  room             PrivateRoom? @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  roomName         String?
+  roomPrice        Float    @default(0)
+  guestCount       Int?
+  notes            String?
+  /// JSON array: [{ amount, method, at, note? }]
+  paymentHistory   String?
   advancePayment   Float
   remainingPayment Float
-  status           String   @default("CONFIRMED")
+  status           String   @default("RESERVED")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   items            ReservationItem[]
 
+  @@unique([restaurantId, orderNumber])
   @@index([restaurantId, reservedAt])
   @@index([restaurantId, createdAt])
+  @@index([restaurantId, roomId, reservedAt])
 }
 
 model ReservationItem {
@@ -96,20 +127,22 @@ model Customer {
 }
 
 model Payment {
-  id           String     @id @default(cuid())
-  restaurantId String
-  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  orderId      String?
-  order        Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
-  amount       Float
-  method       String     @default("CASH")
-  status       String     @default("PAID")
-  reference    String?
-  note         String?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  id             String     @id @default(cuid())
+  restaurantId   String
+  restaurant     Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orderId        String?
+  order          Order?     @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  reservationId  String?
+  amount         Float
+  method         String     @default("CASH")
+  status         String     @default("PAID")
+  reference      String?
+  note           String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
 
   @@index([restaurantId, createdAt])
+  @@index([reservationId])
 }
 
 model User {

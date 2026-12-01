@@ -72,6 +72,26 @@ the same value. `frontend/.env.local` holds the rest.
 | `REPORTS_PIN`         | PIN guarding the Reports page                         |
 | `NEXT_PUBLIC_APP_URL` | Public URL of this app                                |
 | `NEXT_PUBLIC_SITE_URL`| Deployed Digital Menu URL                              |
+| `CRON_SECRET`         | Secret used to authenticate reservation archival cron |
+
+## Reservation archive and Recent Orders
+
+Reservations remain in the database with their payment and item history. Once a
+reservation time is 12 hours old, a 15-minute Vercel Cron job marks it as moved;
+the Recent Orders feed then displays it alongside regular orders. The migration
+is additive and safe to re-run. Apply it from `Digital-Ordering-POS/frontend/`
+before deploying the code:
+
+```bash
+npx prisma db execute --file prisma/additive-reservation-archive.sql --schema prisma/schema.prisma
+```
+
+Set `CRON_SECRET` in the existing `foodizo-pos` Vercel project for Production
+and Preview. Generate a long random value and use the same value locally if
+running the cron route by hand. The Vercel cron sends it as
+`Authorization: Bearer <CRON_SECRET>`. The first cron run also marks all
+pre-existing reservations older than 12 hours; no rows or payment records are
+deleted.
 
 ## Notes
 

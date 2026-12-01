@@ -28,6 +28,12 @@ import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/ToastProvider";
 import { EmptyBlock, ErrorBlock, LoadingBlock } from "@/components/StateBlocks";
 import { ApiError, apiJson } from "@/lib/api";
+import {
+  formatPakistanDateTime,
+  isReservationExpired,
+  pakistanDateKey,
+  pakistanDateTimeToIso,
+} from "@/lib/timezone";
 
 type MenuItem = {
   id: string;
@@ -79,6 +85,7 @@ type ReservationRow = {
   advancePayment: number;
   remainingPayment: number;
   status: string;
+  movedToOrdersAt: string | null;
   items: ReservationItem[];
 };
 
@@ -97,24 +104,15 @@ type CartLine = {
 const ALL_CATEGORIES = "ALL";
 
 function toDateOnlyValue(d: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return pakistanDateKey(d);
 }
 
 function combineDateAndTime(dateStr: string, timeStr: string): string {
-  const t = timeStr || "12:00";
-  return new Date(`${dateStr}T${t}`).toISOString();
+  return pakistanDateTimeToIso(dateStr, timeStr || "12:00");
 }
 
 function formatReservedAt(iso: string) {
-  try {
-    return new Date(iso).toLocaleString(undefined, {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-  } catch {
-    return iso;
-  }
+  return formatPakistanDateTime(iso);
 }
 
 function statusChipClass(status: string) {
@@ -140,6 +138,7 @@ export function ReservationsManager() {
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [panel, setPanel] = useState<"list" | "new" | "rooms">("list");
   const [search, setSearch] = useState("");
@@ -212,6 +211,11 @@ export function ReservationsManager() {
   }, [load]);
 
   useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     if (wizardStep !== "room" && wizardStep !== "details") return;
     const t = setTimeout(() => {
       void loadReservations(reserveDate).catch(() => {});
@@ -262,15 +266,17 @@ export function ReservationsManager() {
 
   const filteredReservations = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return reservations;
     return reservations.filter(
       (r) =>
-        r.customerName.toLowerCase().includes(q) ||
-        r.customerPhone.includes(q) ||
-        (r.orderNumber ?? "").toLowerCase().includes(q) ||
-        (r.roomName ?? "").toLowerCase().includes(q)
+        !r.movedToOrdersAt &&
+        !isReservationExpired(r.reservedAt, new Date(nowMs)) &&
+        (!q ||
+          r.customerName.toLowerCase().includes(q) ||
+          r.customerPhone.includes(q) ||
+          (r.orderNumber ?? "").toLowerCase().includes(q) ||
+          (r.roomName ?? "").toLowerCase().includes(q))
     );
-  }, [reservations, search]);
+  }, [reservations, search, nowMs]);
 
   const viewReservation = viewId ? reservations.find((r) => r.id === viewId) : null;
   const payReservation = payId ? reservations.find((r) => r.id === payId) : null;

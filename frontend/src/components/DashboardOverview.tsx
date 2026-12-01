@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { ErrorBlock, LoadingBlock } from "@/components/StateBlocks";
 import { ApiError, apiJson } from "@/lib/api";
-import { customerDisplayName, formatMoney, statusLabel } from "@/lib/utils";
+import { formatMoney } from "@/lib/utils";
 
 type StatsPayload = {
   totalRevenue: number;
@@ -44,15 +44,6 @@ const CHART_COLORS = [
   "var(--chart-emerald)",
   "var(--chart-amber)",
 ];
-
-function timeLabel(iso: string) {
-  return new Intl.DateTimeFormat("en", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "short",
-  }).format(new Date(iso));
-}
 
 function MetricCard({
   label,
@@ -268,76 +259,4 @@ export function DashboardPerformanceSection() {
 /** @deprecated Use DashboardPerformanceSection */
 export function DashboardOverview() {
   return <DashboardPerformanceSection />;
-}
-
-/** Recent orders table — rendered below Live Orders on the dashboard. */
-export function RecentOrdersSection() {
-  const { data, loading, retrying, error, load, setRetrying } = useDashboardStats();
-
-  if (loading) return <LoadingBlock label="Loading recent orders…" />;
-
-  if (!data) {
-    return (
-      <ErrorBlock
-        message={error ?? "Could not load recent orders."}
-        onRetry={() => {
-          setRetrying(true);
-          load();
-        }}
-        retrying={retrying}
-      />
-    );
-  }
-
-  return (
-    <section className="card overflow-hidden">
-      <div className="border-b border-[var(--border)] px-4 py-3 sm:px-5">
-        <h2 className="font-display text-xl text-[var(--text)] sm:text-2xl">Recent Orders</h2>
-        <p className="text-xs text-[var(--text-muted)]">Latest 8 across the café</p>
-      </div>
-      {data.recentOrders.length === 0 ? (
-        <p className="px-4 py-8 text-center text-sm text-[var(--text-muted)] sm:px-5">
-          No orders yet.
-        </p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[var(--border)] bg-[var(--bg-soft)]/60 text-xs uppercase tracking-wider text-[var(--text-muted)]">
-                <th className="px-4 py-2.5 font-medium sm:px-5">Order</th>
-                <th className="px-4 py-2.5 font-medium">Customer</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
-                <th className="px-4 py-2.5 font-medium">When</th>
-                <th className="px-4 py-2.5 font-medium text-right sm:px-5">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.recentOrders.map((o) => (
-                <tr
-                  key={o.id}
-                  className="border-b border-[var(--border)]/70 last:border-0 hover:bg-[var(--bg-soft)]/40"
-                >
-                  <td className="px-4 py-3 font-medium text-[var(--gold-dim)] sm:px-5">
-                    #{o.orderNumber}
-                  </td>
-                  <td className="px-4 py-3 text-[var(--text)]">
-                    {customerDisplayName(o.customerName) || "—"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex rounded-md bg-[var(--gold-soft)] px-2 py-0.5 text-xs font-medium text-[var(--gold-dim)]">
-                      {statusLabel(o.status)}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-[var(--text-muted)]">{timeLabel(o.createdAt)}</td>
-                  <td className="px-4 py-3 text-right font-medium text-[var(--text)] sm:px-5">
-                    {formatMoney(o.total)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
-  );
 }

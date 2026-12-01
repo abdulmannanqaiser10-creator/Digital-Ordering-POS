@@ -8,6 +8,7 @@
     "db:bootstrap": "tsx scripts/bootstrap-lexcore.ts",
     "start": "next start -p 3001",
     "lint": "eslint",
+    "test": "tsx --test src/lib/timezone.test.ts",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",

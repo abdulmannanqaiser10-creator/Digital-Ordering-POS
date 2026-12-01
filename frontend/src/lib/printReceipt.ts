@@ -1,4 +1,5 @@
 import { customerDisplayName, isWalkinCustomer } from "@/lib/utils";
+import { formatPakistanDateTime } from "@/lib/timezone";
 
 export const GST_RATE = 0.15;
 
@@ -281,13 +282,7 @@ function escapeHtml(value: string): string {
 }
 
 function formatDateTime(value: string | Date): string {
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
-    `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  );
+  return formatPakistanDateTime(value);
 }
 
 /** Build printable HTML from existing order totals (no recalculation). */
@@ -804,6 +799,7 @@ export type ReservationFinalBill = {
   remainingPayment: number;
   status: string;
   paymentHistory?: string | null;
+  notes?: string | null;
   items: ReceiptItem[];
 };
 
@@ -844,8 +840,9 @@ export function buildReservationFinalBillHtml(
   const rows = reservation.items
     .map(
       (i) => `<tr>
-        <td class="item">${escapeHtml(i.itemName)}<span class="unit">@ ${formatReceiptMoney(i.unitPrice)}</span></td>
+        <td class="item">${escapeHtml(i.itemName)}</td>
         <td class="n qty">${i.quantity}</td>
+        <td class="n rate">${formatReceiptMoney(i.unitPrice)}</td>
         <td class="n amt">${formatReceiptMoney(i.subtotal)}</td>
       </tr>`
     )
@@ -858,6 +855,15 @@ export function buildReservationFinalBillHtml(
         `<tr><td class="l">${escapeHtml(h.method)} · ${escapeHtml(formatDateTime(h.at))}</td><td class="r">${formatReceiptMoney(h.amount)}</td></tr>`
     )
     .join("");
+  const paymentMethods = [...new Set(history.map((entry) => entry.method))].join(", ");
+  const paymentStatus =
+    reservation.status === "CANCELLED"
+      ? "Cancelled"
+      : reservation.remainingPayment <= 0.001
+        ? "Paid"
+        : reservation.advancePayment > 0
+          ? "Partially Paid"
+          : "Unpaid";
 
   const foodTotal =
     reservation.foodTotal > 0
@@ -869,7 +875,24 @@ export function buildReservationFinalBillHtml(
 <head>
   <meta charset="utf-8" />
   <title>Bill ${escapeHtml(billNo)}</title>
-  <style>${receiptStyle(paperMm)}</style>
+  <style>
+    ${receiptStyle(paperMm)}
+    @page { size: auto; margin: 8mm; }
+    .items .item { width: 40%; }
+    .items .qty { width: 10%; }
+    .items .rate { width: 25%; }
+    .items .amt { width: 25%; }
+    @media print and (min-width: 100mm) {
+      html, body { width: 100% !important; max-width: none !important; margin: 0 !important; }
+      body { font-size: 13px !important; line-height: 1.45 !important; }
+      .receipt { width: 100% !important; max-width: none !important; padding: 0 2mm !important; }
+      .r-name { font-size: 24px !important; }
+      .r-sub { font-size: 12px !important; }
+      .items, .totals, .kv td { font-size: 12px !important; }
+      .items th { font-size: 10px !important; }
+      .thanks { font-size: 14px !important; }
+    }
+  </style>
 </head>
 <body>
   <div class="receipt">
@@ -879,27 +902,30 @@ export function buildReservationFinalBillHtml(
     <hr class="dash" />
     <table class="kv">
       <tr><td class="k">Bill</td><td class="v">${escapeHtml(billNo)}</td></tr>
+      <tr><td class="k">Bill date</td><td class="v">${escapeHtml(formatDateTime(new Date()))}</td></tr>
       <tr><td class="k">Guest</td><td class="v">${escapeHtml(reservation.customerName)}</td></tr>
       <tr><td class="k">Phone</td><td class="v">${escapeHtml(reservation.customerPhone)}</td></tr>
       <tr><td class="k">Reserved</td><td class="v">${escapeHtml(formatDateTime(reservation.reservedAt))}</td></tr>
       ${reservation.roomName ? `<tr><td class="k">Room</td><td class="v">${escapeHtml(reservation.roomName)}</td></tr>` : ""}
-      <tr><td class="k">Status</td><td class="v">${escapeHtml(reservation.status)}</td></tr>
+      <tr><td class="k">Status</td><td class="v">${escapeHtml(paymentStatus)}</td></tr>
     </table>
     <hr class="dash" />
     <table class="items">
-      <thead><tr><th>Item</th><th class="n qty">Qty</th><th class="n amt">Amt</th></tr></thead>
+      <thead><tr><th class="item">Item</th><th class="n qty">Qty</th><th class="n rate">Rate</th><th class="n amt">Amount</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <hr class="dash" />
     <table class="totals">
-      <tr><td class="l">Room charge</td><td class="r">${formatReceiptMoney(reservation.roomPrice)}</td></tr>
+      <tr><td class="l">Room Price</td><td class="r">${formatReceiptMoney(reservation.roomPrice)}</td></tr>
       <tr><td class="l">Food total</td><td class="r">${formatReceiptMoney(foodTotal)}</td></tr>
       <tr class="grand"><td class="l">GRAND TOTAL</td><td class="r">${formatReceiptMoney(reservation.totalAmount)}</td></tr>
       <tr><td class="l">Paid</td><td class="r">${formatReceiptMoney(reservation.advancePayment)}</td></tr>
+      <tr><td class="l">Payment method</td><td class="r">${escapeHtml(paymentMethods || (reservation.advancePayment > 0 ? "Recorded" : "—"))}</td></tr>
       ${historyRows}
       <tr class="grand"><td class="l">REMAINING</td><td class="r">${formatReceiptMoney(reservation.remainingPayment)}</td></tr>
     </table>
-    <p class="thanks">THANK YOU</p>
+    ${reservation.notes ? `<hr class="dash" /><p class="note"><strong>Notes:</strong> ${escapeHtml(reservation.notes)}</p>` : ""}
+    <p class="thanks">We Cook With Passion — Thank you</p>
     <div class="lx"><p class="lx-text">POWERED BY <strong>LEXCORE SOLUTIONS</strong></p></div>
     <div class="feed"></div>
   </div>

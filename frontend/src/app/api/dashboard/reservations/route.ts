@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateReservationOrderNumber } from "@/lib/orders";
 import { requireAdmin, requireStaff } from "@/lib/session";
+import { moveExpiredReservations } from "@/lib/reservation-archive";
+import {
+  isReservationExpired,
+  pakistanDateKey,
+  pakistanDayRange,
+} from "@/lib/timezone";
 
 const DEFAULT_ROOMS: { name: string; price: number; sortOrder: number }[] = [
   { name: "Room 1", price: 10000, sortOrder: 1 },
@@ -36,22 +42,6 @@ function parsePaymentHistory(raw: string | null | undefined): PaymentHistoryEntr
   }
 }
 
-function calendarDayKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-function dayRangeFromQuery(dateStr: string): { start: Date; end: Date } | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
-  const [y, m, d] = dateStr.split("-").map(Number);
-  if (!y || !m || !d) return null;
-  const start = new Date(y, m - 1, d, 0, 0, 0, 0);
-  const end = new Date(y, m - 1, d, 23, 59, 59, 999);
-  return { start, end };
-}
-
 function normalizePhoneDigits(phone: string): string {
   return phone.replace(/\D/g, "");
 }
@@ -79,7 +69,7 @@ async function bookedRoomIdsForDay(restaurantId: string, dayKey: string): Promis
   });
   const ids = new Set<string>();
   for (const r of reservations) {
-    if (r.roomId && calendarDayKey(r.reservedAt) === dayKey) {
+    if (r.roomId && pakistanDateKey(r.reservedAt) === dayKey) {
       ids.add(r.roomId);
     }
   }
@@ -92,7 +82,7 @@ async function assertRoomAvailable(
   reservedAt: Date,
   excludeReservationId?: string
 ) {
-  const dayKey = calendarDayKey(reservedAt);
+  const dayKey = pakistanDateKey(reservedAt);
   const conflicts = await prisma.reservation.findMany({
     where: {
       restaurantId,
@@ -102,7 +92,7 @@ async function assertRoomAvailable(
     },
     select: { id: true, reservedAt: true },
   });
-  const clash = conflicts.some((c) => calendarDayKey(c.reservedAt) === dayKey);
+  const clash = conflicts.some((c) => pakistanDateKey(c.reservedAt) === dayKey);
   if (clash) {
     throw new Error("ROOM_BOOKED");
   }
@@ -117,6 +107,7 @@ export async function GET(request: Request) {
   try {
     const restaurantId = session.user.restaurantId;
     await ensureDefaultRooms(restaurantId);
+    await moveExpiredReservations(restaurantId);
 
     const url = new URL(request.url);
     const dateQuery = url.searchParams.get("date")?.trim() ?? "";
@@ -135,7 +126,7 @@ export async function GET(request: Request) {
     ]);
 
     const now = new Date();
-    const todayKey = calendarDayKey(now);
+    const todayKey = pakistanDateKey(now);
 
     let todayCount = 0;
     let upcomingCount = 0;
@@ -143,7 +134,7 @@ export async function GET(request: Request) {
     let pendingBalance = 0;
 
     for (const r of reservations) {
-      const dayKey = calendarDayKey(r.reservedAt);
+      const dayKey = pakistanDateKey(r.reservedAt);
       if (dayKey === todayKey) todayCount += 1;
       if (r.reservedAt > now && !["COMPLETED", "CANCELLED"].includes(r.status)) {
         upcomingCount += 1;
@@ -163,7 +154,7 @@ export async function GET(request: Request) {
 
     let bookedRoomIds: string[] = [];
     if (dateQuery) {
-      const range = dayRangeFromQuery(dateQuery);
+      const range = pakistanDayRange(dateQuery);
       if (range) {
         bookedRoomIds = await bookedRoomIdsForDay(restaurantId, dateQuery);
       }
@@ -171,7 +162,16 @@ export async function GET(request: Request) {
       bookedRoomIds = await bookedRoomIdsForDay(restaurantId, todayKey);
     }
 
-    return NextResponse.json({ reservations, rooms, stats, bookedRoomIds });
+    return NextResponse.json({
+      reservations: reservations.filter(
+        (reservation) =>
+          !reservation.movedToOrdersAt &&
+          !isReservationExpired(reservation.reservedAt, now)
+      ),
+      rooms,
+      stats,
+      bookedRoomIds,
+    });
   } catch (e) {
     console.error("[reservations GET]", e);
     return NextResponse.json({ error: "Could not load reservations." }, { status: 503 });

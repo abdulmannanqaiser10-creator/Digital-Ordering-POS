@@ -1,27 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaff } from "@/lib/session";
+import {
+  pakistanStartOfDay,
+  pakistanStartOfMonth,
+  pakistanStartOfWeek,
+} from "@/lib/timezone";
 
 /** Revenue-bearing statuses (kitchen completed / reported). Excludes cancelled. */
 const REVENUE_STATUSES = ["COMPLETED", "REPORTED"] as const;
-
-function startOfDay(d: Date) {
-  const x = new Date(d);
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-
-function startOfWeek(d: Date) {
-  const x = startOfDay(d);
-  const day = x.getDay(); // 0 Sun
-  const diff = day === 0 ? 6 : day - 1; // Monday start
-  x.setDate(x.getDate() - diff);
-  return x;
-}
-
-function startOfMonth(d: Date) {
-  return new Date(d.getFullYear(), d.getMonth(), 1);
-}
 
 export async function GET() {
   const session = await requireStaff();
@@ -31,9 +18,9 @@ export async function GET() {
 
   const restaurantId = session.user.restaurantId;
   const now = new Date();
-  const todayStart = startOfDay(now);
-  const weekStart = startOfWeek(now);
-  const monthStart = startOfMonth(now);
+  const todayStart = pakistanStartOfDay(now);
+  const weekStart = pakistanStartOfWeek(now);
+  const monthStart = pakistanStartOfMonth(now);
 
   const revenueWhere = {
     restaurantId,

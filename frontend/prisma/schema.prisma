@@ -84,6 +84,7 @@ model Reservation {
   advancePayment   Float
   remainingPayment Float
   status           String   @default("RESERVED")
+  movedToOrdersAt  DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
   items            ReservationItem[]
@@ -92,6 +93,7 @@ model Reservation {
   @@index([restaurantId, reservedAt])
   @@index([restaurantId, createdAt])
   @@index([restaurantId, roomId, reservedAt])
+  @@index([restaurantId, movedToOrdersAt])
 }
 
 model ReservationItem {

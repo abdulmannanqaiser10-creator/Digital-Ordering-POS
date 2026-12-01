@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { DashboardShell } from "@/components/DashboardShell";
 import {
   DashboardPerformanceSection,
-  RecentOrdersSection,
 } from "@/components/DashboardOverview";
 import { OrdersBoard } from "@/components/OrdersBoard";
+import { RecentOrdersSection } from "@/components/RecentOrdersSection";
 
 export const metadata: Metadata = {
   title: "Dashboard | Cafe Foodizo",

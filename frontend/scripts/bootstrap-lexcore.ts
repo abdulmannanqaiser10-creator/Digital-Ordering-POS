@@ -7,6 +7,71 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
+/** Additive DDL so builds do not fail when PrivateRoom is not migrated yet. */
+async function ensureReservationRoomSchema(client: PrismaClient) {
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS "PrivateRoom" (
+      "id" TEXT NOT NULL,
+      "restaurantId" TEXT NOT NULL,
+      "name" TEXT NOT NULL,
+      "price" DOUBLE PRECISION NOT NULL,
+      "sortOrder" INTEGER NOT NULL DEFAULT 0,
+      "active" BOOLEAN NOT NULL DEFAULT true,
+      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT "PrivateRoom_pkey" PRIMARY KEY ("id")
+    )`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "PrivateRoom_restaurantId_name_key" ON "PrivateRoom"("restaurantId", "name")`,
+    `CREATE INDEX IF NOT EXISTS "PrivateRoom_restaurantId_sortOrder_idx" ON "PrivateRoom"("restaurantId", "sortOrder")`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "orderNumber" TEXT`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "foodTotal" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "roomId" TEXT`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "roomName" TEXT`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "roomPrice" DOUBLE PRECISION NOT NULL DEFAULT 0`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "guestCount" INTEGER`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "notes" TEXT`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "paymentHistory" TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "Reservation_restaurantId_orderNumber_key" ON "Reservation"("restaurantId", "orderNumber")`,
+    `CREATE INDEX IF NOT EXISTS "Reservation_restaurantId_roomId_reservedAt_idx" ON "Reservation"("restaurantId", "roomId", "reservedAt")`,
+    `ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "reservationId" TEXT`,
+    `CREATE INDEX IF NOT EXISTS "Payment_reservationId_idx" ON "Payment"("reservationId")`,
+  ];
+
+  for (const sql of statements) {
+    try {
+      await client.$executeRawUnsafe(sql);
+    } catch (e) {
+      console.warn("Schema ensure statement skipped:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  try {
+    await client.$executeRawUnsafe(`
+      DO $$ BEGIN
+        ALTER TABLE "PrivateRoom"
+          ADD CONSTRAINT "PrivateRoom_restaurantId_fkey"
+          FOREIGN KEY ("restaurantId") REFERENCES "Restaurant"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
+  } catch {
+    /* ignore */
+  }
+
+  try {
+    await client.$executeRawUnsafe(`
+      DO $$ BEGIN
+        ALTER TABLE "Reservation"
+          ADD CONSTRAINT "Reservation_roomId_fkey"
+          FOREIGN KEY ("roomId") REFERENCES "PrivateRoom"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$;
+    `);
+  } catch {
+    /* ignore */
+  }
+}
+
 async function main() {
   const count = await prisma.restaurant.count();
   if (count > 0) {
@@ -40,20 +105,25 @@ async function main() {
       console.log("Updated legacy 4AM branding on existing restaurant");
     }
 
-    const restaurants = await prisma.restaurant.findMany({ select: { id: true } });
-    const defaultRooms = [
-      { name: "Room 1", price: 10000, sortOrder: 1 },
-      { name: "Room 2", price: 15000, sortOrder: 2 },
-      { name: "Room 3", price: 20000, sortOrder: 3 },
-    ];
-    for (const r of restaurants) {
-      const roomCount = await prisma.privateRoom.count({ where: { restaurantId: r.id } });
-      if (roomCount === 0) {
-        await prisma.privateRoom.createMany({
-          data: defaultRooms.map((room) => ({ ...room, restaurantId: r.id, active: true })),
-        });
-        console.log(`Created default private rooms for restaurant ${r.id}`);
+    try {
+      await ensureReservationRoomSchema(prisma);
+      const restaurants = await prisma.restaurant.findMany({ select: { id: true } });
+      const defaultRooms = [
+        { name: "Room 1", price: 10000, sortOrder: 1 },
+        { name: "Room 2", price: 15000, sortOrder: 2 },
+        { name: "Room 3", price: 20000, sortOrder: 3 },
+      ];
+      for (const r of restaurants) {
+        const roomCount = await prisma.privateRoom.count({ where: { restaurantId: r.id } });
+        if (roomCount === 0) {
+          await prisma.privateRoom.createMany({
+            data: defaultRooms.map((room) => ({ ...room, restaurantId: r.id, active: true })),
+          });
+          console.log(`Created default private rooms for restaurant ${r.id}`);
+        }
       }
+    } catch (roomErr) {
+      console.warn("Skipping private-room bootstrap (schema may not be ready yet):", roomErr);
     }
 
     if (first) {

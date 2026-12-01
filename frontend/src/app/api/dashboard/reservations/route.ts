@@ -57,11 +57,15 @@ function normalizePhoneDigits(phone: string): string {
 }
 
 async function ensureDefaultRooms(restaurantId: string) {
-  const count = await prisma.privateRoom.count({ where: { restaurantId } });
-  if (count > 0) return;
-  await prisma.privateRoom.createMany({
-    data: DEFAULT_ROOMS.map((r) => ({ ...r, restaurantId, active: true })),
-  });
+  try {
+    const count = await prisma.privateRoom.count({ where: { restaurantId } });
+    if (count > 0) return;
+    await prisma.privateRoom.createMany({
+      data: DEFAULT_ROOMS.map((r) => ({ ...r, restaurantId, active: true })),
+    });
+  } catch (e) {
+    console.warn("[reservations] ensureDefaultRooms skipped:", e);
+  }
 }
 
 async function bookedRoomIdsForDay(restaurantId: string, dayKey: string): Promise<string[]> {

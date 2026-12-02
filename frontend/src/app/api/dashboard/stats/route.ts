@@ -28,6 +28,9 @@ export async function GET() {
   };
 
   try {
+    // Order-only aggregates. Archived reservations stay on Reservation
+    // (movedToOrdersAt) and are never copied into Order, so revenue cannot
+    // double-count after a move. Reservation money lives on the Reservations page.
     const [
       revenueAgg,
       totalOrders,

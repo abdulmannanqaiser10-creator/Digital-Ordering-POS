@@ -20,7 +20,7 @@ function isAuthorized(request: Request, secret: string): boolean {
   );
 }
 
-export async function GET(request: Request) {
+async function runArchive(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret) {
     console.error("[cron/archive-reservations] CRON_SECRET is not configured.");
@@ -31,10 +31,19 @@ export async function GET(request: Request) {
   }
 
   try {
+    // Idempotent: only rows with movedToOrdersAt = null and reservedAt <= now-12h are updated.
     const movedCount = await moveExpiredReservations();
     return NextResponse.json({ ok: true, movedCount });
   } catch (error) {
     console.error("[cron/archive-reservations]", error);
     return NextResponse.json({ error: "Could not move expired reservations." }, { status: 500 });
   }
+}
+
+export async function GET(request: Request) {
+  return runArchive(request);
+}
+
+export async function POST(request: Request) {
+  return runArchive(request);
 }

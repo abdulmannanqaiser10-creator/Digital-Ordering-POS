@@ -134,11 +134,17 @@ export async function GET(request: Request) {
     let pendingBalance = 0;
 
     for (const r of reservations) {
+      const archived =
+        Boolean(r.movedToOrdersAt) || isReservationExpired(r.reservedAt, now);
       const dayKey = pakistanDateKey(r.reservedAt);
-      if (dayKey === todayKey) todayCount += 1;
-      if (r.reservedAt > now && !["COMPLETED", "CANCELLED"].includes(r.status)) {
-        upcomingCount += 1;
+      // Active-list stats (exclude moved/expired so dashboard cards match All Reservations).
+      if (!archived) {
+        if (dayKey === todayKey) todayCount += 1;
+        if (r.reservedAt > now && !["COMPLETED", "CANCELLED"].includes(r.status)) {
+          upcomingCount += 1;
+        }
       }
+      // Money totals stay correct after archive (no Order duplicate — still on Reservation).
       totalAdvance += r.advancePayment;
       if (!["COMPLETED", "CANCELLED"].includes(r.status)) {
         pendingBalance += r.remainingPayment;

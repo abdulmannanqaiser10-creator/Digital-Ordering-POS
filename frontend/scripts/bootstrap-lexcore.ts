@@ -31,8 +31,10 @@ async function ensureReservationRoomSchema(client: PrismaClient) {
     `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "guestCount" INTEGER`,
     `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "notes" TEXT`,
     `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "paymentHistory" TEXT`,
+    `ALTER TABLE "Reservation" ADD COLUMN IF NOT EXISTS "movedToOrdersAt" TIMESTAMP(3)`,
     `CREATE UNIQUE INDEX IF NOT EXISTS "Reservation_restaurantId_orderNumber_key" ON "Reservation"("restaurantId", "orderNumber")`,
     `CREATE INDEX IF NOT EXISTS "Reservation_restaurantId_roomId_reservedAt_idx" ON "Reservation"("restaurantId", "roomId", "reservedAt")`,
+    `CREATE INDEX IF NOT EXISTS "Reservation_restaurantId_movedToOrdersAt_idx" ON "Reservation"("restaurantId", "movedToOrdersAt")`,
     `ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "reservationId" TEXT`,
     `CREATE INDEX IF NOT EXISTS "Payment_reservationId_idx" ON "Payment"("reservationId")`,
   ];

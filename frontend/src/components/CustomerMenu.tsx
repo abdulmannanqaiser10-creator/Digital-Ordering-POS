@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -207,10 +207,16 @@ export function CustomerMenu({
   const [detailVariant, setDetailVariant] = useState("");
   const [detailAddOns, setDetailAddOns] = useState<string[]>([]);
   const [detailInstructions, setDetailInstructions] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const submitLock = useRef(false);
   const categoriesRef = useRef(categories);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusSearchRef = useRef(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   useEffect(() => {
     categoriesRef.current = categories;
@@ -414,8 +420,7 @@ export function CustomerMenu({
     [categories]
   );
 
-  const deferredSearch = useDeferredValue(search);
-  const normalizedQuery = deferredSearch.trim().toLowerCase();
+  const normalizedQuery = debouncedSearch.trim().toLowerCase();
   const searching = normalizedQuery.length > 0;
 
   const visibleItems = useMemo(() => {
@@ -496,6 +501,7 @@ export function CustomerMenu({
 
   function clearSearch() {
     setSearch("");
+    setDebouncedSearch("");
     searchRef.current?.focus();
   }
 
@@ -928,15 +934,15 @@ export function CustomerMenu({
             </span>
           </div>
 
-          <div className="sticky-search sticky z-30 -mx-4 mt-4 border-y border-[var(--border)]/70 bg-[rgba(246,240,230,0.94)] px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-            <div role="search" className="relative">
+          <div className="sticky-search menu-sticky-search sticky z-30 -mx-4 mt-4 border-b border-[var(--border)]/70 px-4 py-2.5 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            <div role="search" className="menu-search-wrap relative">
               <Search
-                className="pointer-events-none absolute left-4 top-1/2 h-[1.15rem] w-[1.15rem] -translate-y-1/2 text-[var(--gold)]"
+                className="pointer-events-none absolute left-4 top-1/2 h-[1.15rem] w-[1.15rem] -translate-y-1/2 text-[var(--gold-bright)]"
                 aria-hidden
               />
               <input
                 ref={searchRef}
-                type="text"
+                type="search"
                 inputMode="search"
                 enterKeyHint="search"
                 autoComplete="off"
@@ -949,51 +955,53 @@ export function CustomerMenu({
                     clearSearch();
                   }
                 }}
-                placeholder="Search Items"
-                aria-label="Search Items"
+                placeholder="Search your favorite dish..."
+                aria-label="Search your favorite dish"
                 aria-controls="menu-results"
+                aria-busy={search !== debouncedSearch}
                 className="menu-input menu-search"
               />
-              {search && (
+              {search ? (
                 <button type="button" onClick={clearSearch} className="menu-search-clear" aria-label="Clear search">
                   <X className="h-4 w-4" aria-hidden />
                 </button>
-              )}
+              ) : null}
             </div>
-            {!searching && (
-              <div className="mt-2.5">
-                <CategoryScroller label="Menu categories">
+          </div>
+
+          {!searching ? (
+            <div className="mt-3">
+              <CategoryScroller label="Menu categories">
+                <button
+                  type="button"
+                  aria-pressed={activeCategory === "all"}
+                  onClick={() => go("menu", { category: "all" })}
+                  className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors ${
+                    activeCategory === "all"
+                      ? "menu-chip--active"
+                      : "border border-[var(--border)] bg-[var(--bg-card)]/80 text-[var(--text-muted)] hover:border-[var(--gold)]"
+                  }`}
+                >
+                  All
+                </button>
+                {navCategories.map((category) => (
                   <button
+                    key={category.id}
                     type="button"
-                    aria-pressed={activeCategory === "all"}
-                    onClick={() => go("menu", { category: "all" })}
+                    aria-pressed={activeCategory === category.id}
+                    onClick={() => go("menu", { category: category.id })}
                     className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors ${
-                      activeCategory === "all"
+                      activeCategory === category.id
                         ? "menu-chip--active"
                         : "border border-[var(--border)] bg-[var(--bg-card)]/80 text-[var(--text-muted)] hover:border-[var(--gold)]"
                     }`}
                   >
-                    All
+                    {category.name}
                   </button>
-                  {navCategories.map((category) => (
-                    <button
-                      key={category.id}
-                      type="button"
-                      aria-pressed={activeCategory === category.id}
-                      onClick={() => go("menu", { category: category.id })}
-                      className={`min-h-9 rounded-full px-4 text-sm font-medium transition-colors ${
-                        activeCategory === category.id
-                          ? "menu-chip--active"
-                          : "border border-[var(--border)] bg-[var(--bg-card)]/80 text-[var(--text-muted)] hover:border-[var(--gold)]"
-                      }`}
-                    >
-                      {category.name}
-                    </button>
-                  ))}
-                </CategoryScroller>
-              </div>
-            )}
-          </div>
+                ))}
+              </CategoryScroller>
+            </div>
+          ) : null}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2" aria-live="polite">
             <p className="text-sm text-[var(--text-muted)]" role="status">
@@ -1001,7 +1009,7 @@ export function CustomerMenu({
                 <>
                   <span className="font-semibold text-[var(--text)]">{visibleItems.length}</span>{" "}
                   {visibleItems.length === 1 ? "result" : "results"} for{" "}
-                  <span className="font-medium text-[var(--text)]">&ldquo;{deferredSearch.trim()}&rdquo;</span>
+                  <span className="font-medium text-[var(--text)]">&ldquo;{debouncedSearch.trim()}&rdquo;</span>
                 </>
               ) : (
                 <>
@@ -1039,7 +1047,7 @@ export function CustomerMenu({
                   {searching ? (
                     <>
                       We couldn&apos;t find anything matching{" "}
-                      <span className="font-medium text-[var(--text)]">&ldquo;{deferredSearch.trim()}&rdquo;</span>. Try a
+                      <span className="font-medium text-[var(--text)]">&ldquo;{debouncedSearch.trim()}&rdquo;</span>. Try a
                       different dish, drink, or category.
                     </>
                   ) : (

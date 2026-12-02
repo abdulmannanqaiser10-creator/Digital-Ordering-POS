@@ -191,7 +191,7 @@ export function OrdersBoard() {
   const [editCategory, setEditCategory] = useState("");
   const [editQty, setEditQty] = useState<Record<string, number>>({});
   const [editBusy, setEditBusy] = useState(false);
-  const [orderTypeFilter, setOrderTypeFilter] = useState<"ALL" | "DINE_IN" | "TAKE_AWAY">("ALL");
+  const [orderTypeFilter, setOrderTypeFilter] = useState<"ALL" | "DINE_IN" | "TAKE_AWAY" | "RESERVATION">("ALL");
   const [searchOpen, setSearchOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [restaurantInfo, setRestaurantInfo] = useState<ReceiptRestaurant | null>(null);
@@ -1113,6 +1113,7 @@ export function OrdersBoard() {
                     { key: "ALL", label: "All order types" },
                     { key: "DINE_IN", label: "Dine In" },
                     { key: "TAKE_AWAY", label: "Take Away" },
+                    { key: "RESERVATION", label: "Reservation" },
                   ] as const).map((filter) => (
                     <button
                       key={filter.key}
@@ -1180,7 +1181,13 @@ export function OrdersBoard() {
               <tbody>
                 {visibleOrders.map((order) => {
                   const isWalkingCustomer = isWalkinCustomer(order.customerName);
-                  const isTakeAway = order.orderType === "TAKE_AWAY" || isWalkingCustomer;
+                  const isReservation = order.orderType === "RESERVATION";
+                  const isTakeAway =
+                    !isReservation && (order.orderType === "TAKE_AWAY" || isWalkingCustomer);
+                  const reservationRoom =
+                    isReservation && order.specialRequest
+                      ? order.specialRequest.match(/^Reservation · (.+)$/m)?.[1]?.trim() ?? null
+                      : null;
                   const statusStyles: Record<string, string> = {
                     NEW: "bg-[var(--gold)]/15 text-[var(--gold-bright)]",
                     COMPLETED: "bg-[var(--success)]/15 text-[var(--success)]",
@@ -1205,9 +1212,18 @@ export function OrdersBoard() {
                       </td>
                       <td className="px-4 py-4">
                         <div className="inline-flex rounded-lg bg-[var(--gold)]/15 px-2.5 py-1 text-xs font-bold text-[var(--gold-bright)]">
-                          {isTakeAway ? "Take Away" : `T${String(order.table.tableNumber).padStart(2, "0")}`}
+                          {isReservation
+                            ? "Reservation"
+                            : isTakeAway
+                              ? "Take Away"
+                              : `T${String(order.table.tableNumber).padStart(2, "0")}`}
                         </div>
-                        <p className="mt-1 max-w-40 truncate text-xs text-[var(--text-muted)]">
+                        {isReservation && reservationRoom ? (
+                          <p className="mt-1 max-w-48 break-words text-[11px] font-medium text-[var(--champagne)]">
+                            {reservationRoom}
+                          </p>
+                        ) : null}
+                        <p className="mt-1 max-w-48 break-words text-xs text-[var(--text-muted)]">
                           {isWalkingCustomer ? WALKIN_CUSTOMER_LABEL : order.customerName}
                         </p>
                         {order.servedByName ? (

@@ -37,6 +37,8 @@ async function ensureReservationRoomSchema(client: PrismaClient) {
     `CREATE INDEX IF NOT EXISTS "Reservation_restaurantId_movedToOrdersAt_idx" ON "Reservation"("restaurantId", "movedToOrdersAt")`,
     `ALTER TABLE "Payment" ADD COLUMN IF NOT EXISTS "reservationId" TEXT`,
     `CREATE INDEX IF NOT EXISTS "Payment_reservationId_idx" ON "Payment"("reservationId")`,
+    `ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "reservationId" TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS "Order_reservationId_key" ON "Order"("reservationId")`,
   ];
 
   for (const sql of statements) {

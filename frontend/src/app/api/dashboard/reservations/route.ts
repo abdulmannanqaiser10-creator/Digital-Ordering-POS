@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { generateReservationOrderNumber } from "@/lib/orders";
+import { buildReservationSpecialRequest } from "@/lib/reservation-order";
 import { requireAdmin, requireStaff } from "@/lib/session";
 import { moveExpiredReservations } from "@/lib/reservation-archive";
 import {
@@ -324,7 +325,44 @@ export async function POST(request: Request) {
           ]
         : [];
 
-    const reservation = await prisma.$transaction(async (tx) => {
+    const table = await prisma.table.findFirst({
+      where: { restaurantId: restaurant.id },
+      orderBy: { tableNumber: "asc" },
+    });
+    if (!table) {
+      return NextResponse.json(
+        { error: "Create at least one table before saving reservation orders." },
+        { status: 400 }
+      );
+    }
+
+    const specialRequest = buildReservationSpecialRequest({
+      roomName: room.name,
+      reservedAt,
+      notes,
+      roomPrice,
+    });
+
+    const { reservation, order } = await prisma.$transaction(async (tx) => {
+      let customer = await tx.customer.findFirst({
+        where: { restaurantId: restaurant.id, phone: customerPhone },
+        orderBy: { createdAt: "asc" },
+      });
+      if (!customer) {
+        customer = await tx.customer.create({
+          data: {
+            restaurantId: restaurant.id,
+            name: customerName,
+            phone: customerPhone,
+          },
+        });
+      } else if (customer.name !== customerName) {
+        customer = await tx.customer.update({
+          where: { id: customer.id },
+          data: { name: customerName },
+        });
+      }
+
       const created = await tx.reservation.create({
         data: {
           restaurantId: restaurant.id,
@@ -356,11 +394,50 @@ export async function POST(request: Request) {
         include: { items: true, room: true },
       });
 
+      // Linked POS Order so reservation appears in Recent Orders → All / Reported.
+      // Unique reservationId prevents duplicate Orders on retries.
+      const linkedOrder = await tx.order.create({
+        data: {
+          restaurantId: restaurant.id,
+          tableId: table.id,
+          customerId: customer.id,
+          orderNumber,
+          customerName,
+          customerPhone,
+          specialRequest,
+          orderType: "RESERVATION",
+          // REPORTED: visible in All Orders and Reported (same pattern as walk-in saveToReports).
+          status: "REPORTED",
+          total: grandTotal,
+          reservationId: created.id,
+          items: {
+            create: [
+              ...priced.map((row) => ({
+                menuItemId: row.menuItemId,
+                itemName: row.itemName,
+                quantity: row.quantity,
+                unitPrice: row.unitPrice,
+                subtotal: row.subtotal,
+              })),
+              {
+                menuItemId: null,
+                itemName: `Room · ${room.name}`,
+                quantity: 1,
+                unitPrice: roomPrice,
+                subtotal: roomPrice,
+              },
+            ],
+          },
+        },
+        include: { items: true, table: true },
+      });
+
       if (advancePayment > 0) {
         await tx.payment.create({
           data: {
             restaurantId: restaurant.id,
             reservationId: created.id,
+            orderId: linkedOrder.id,
             amount: advancePayment,
             method: paymentHistory[0]?.method ?? "CASH",
             status: "PAID",
@@ -369,34 +446,23 @@ export async function POST(request: Request) {
         });
       }
 
-      return created;
+      return { reservation: created, order: linkedOrder, customer };
     });
-
-    let customer = await prisma.customer.findFirst({
-      where: { restaurantId: restaurant.id, phone: customerPhone },
-      orderBy: { createdAt: "asc" },
-    });
-    if (!customer) {
-      customer = await prisma.customer.create({
-        data: {
-          restaurantId: restaurant.id,
-          name: customerName,
-          phone: customerPhone,
-        },
-      });
-    } else if (customer.name !== customerName) {
-      customer = await prisma.customer.update({
-        where: { id: customer.id },
-        data: { name: customerName },
-      });
-    }
 
     return NextResponse.json({
       reservation,
+      order,
       restaurant,
-      customer,
     });
   } catch (e) {
+    const code =
+      e && typeof e === "object" && "code" in e ? (e as { code?: string }).code : undefined;
+    if (code === "P2002") {
+      return NextResponse.json(
+        { error: "This reservation was already saved. Refresh Recent Orders to view it." },
+        { status: 409 }
+      );
+    }
     console.error("[reservations POST]", e);
     return NextResponse.json({ error: "Could not save reservation." }, { status: 503 });
   }

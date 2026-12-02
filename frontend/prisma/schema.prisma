@@ -265,7 +265,7 @@ model Order {
   customerEmail   String?
   sessionId       String?
   specialRequest  String?
-  // DINE_IN | TAKE_AWAY
+  // DINE_IN | TAKE_AWAY | RESERVATION
   orderType       String     @default("DINE_IN")
   // NEW | ACCEPTED | PREPARING | READY | COMPLETED
   status          String     @default("NEW")
@@ -284,6 +284,8 @@ model Order {
   /// Waiter picked in the print dialog. Deleting the waiter leaves this null but keeps servedByName.
   waiterId        String?
   waiter          Waiter?    @relation(fields: [waiterId], references: [id], onDelete: SetNull)
+  /// Links banquet reservation → Order for Recent Orders (All / Reported). Unique = no duplicate orders.
+  reservationId   String?    @unique
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 

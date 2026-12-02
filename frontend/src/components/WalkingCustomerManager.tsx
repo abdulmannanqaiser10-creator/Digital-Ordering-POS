@@ -397,54 +397,58 @@ export function WalkingCustomerManager() {
                       {cat.items.length} item{cat.items.length === 1 ? "" : "s"}
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {cat.items.map((item) => (
                       <article
                         key={`walk-${item.id}`}
-                        className="flex items-start gap-3 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-[var(--shadow)] transition hover:border-[var(--gold)]/55 hover:shadow-[var(--shadow-md)]"
+                        className="flex h-full flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 shadow-[var(--shadow)] transition hover:border-[var(--gold)]/55 hover:shadow-[var(--shadow-md)] sm:p-3.5"
                       >
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-soft)]">
-                          {item.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={item.imageUrl}
-                              alt=""
-                              className="h-full w-full object-cover"
-                              onError={(e) => {
-                                (e.currentTarget as HTMLImageElement).style.display = "none";
-                              }}
-                            />
-                          ) : (
-                            <div className="flex h-full w-full items-center justify-center">
-                              <ImagePlus className="h-4 w-4 text-[var(--text-dim)]" />
-                            </div>
-                          )}
+                        <div className="flex items-start gap-3">
+                          <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--bg-soft)]">
+                            {item.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={item.imageUrl}
+                                alt=""
+                                className="h-full w-full object-cover"
+                                onError={(e) => {
+                                  (e.currentTarget as HTMLImageElement).style.display = "none";
+                                }}
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center">
+                                <ImagePlus className="h-4 w-4 text-[var(--text-dim)]" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h4
+                              className="break-words text-[0.95rem] font-semibold leading-snug text-[var(--text)] [overflow-wrap:anywhere]"
+                              title={item.name}
+                            >
+                              {item.name}
+                            </h4>
+                            {item.description ? (
+                              <p className="mt-1 line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">
+                                {item.description}
+                              </p>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <h4
-                            className="break-words text-sm font-semibold leading-snug text-[var(--text)]"
-                            title={item.name}
-                          >
-                            {item.name}
-                          </h4>
-                          {item.description ? (
-                            <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">
-                              {item.description}
-                            </p>
-                          ) : null}
-                          <p className="mt-1.5 text-sm font-semibold tabular-nums text-[var(--gold-bright)]">
+                        <div className="mt-auto flex items-center justify-between gap-3 pt-3">
+                          <p className="text-sm font-semibold tabular-nums text-[var(--gold-bright)]">
                             {formatMoney(item.price)}
                           </p>
+                          <button
+                            type="button"
+                            onClick={() => addToCart(item)}
+                            aria-label={`Add ${item.name}`}
+                            className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg bg-[var(--bg)] px-3 py-2 text-[11px] font-bold uppercase tracking-wide text-[var(--gold-bright)] ring-1 ring-[var(--border)] transition hover:bg-[var(--bg-elevated)] hover:ring-[var(--gold)]/40"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => addToCart(item)}
-                          aria-label={`Add ${item.name}`}
-                          className="inline-flex shrink-0 items-center justify-center gap-1 self-center rounded-lg bg-[var(--bg)] px-2.5 py-2 text-[11px] font-bold uppercase tracking-wide text-[var(--gold-bright)] ring-1 ring-[var(--border)] transition hover:bg-[var(--bg-elevated)] hover:ring-[var(--gold)]/40"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          Add
-                        </button>
                       </article>
                     ))}
                   </div>

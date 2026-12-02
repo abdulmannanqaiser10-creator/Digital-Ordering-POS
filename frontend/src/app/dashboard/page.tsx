@@ -4,7 +4,6 @@ import {
   DashboardPerformanceSection,
 } from "@/components/DashboardOverview";
 import { OrdersBoard } from "@/components/OrdersBoard";
-import { RecentOrdersSection } from "@/components/RecentOrdersSection";
 
 export const metadata: Metadata = {
   title: "Dashboard | Cafe Foodizo",
@@ -23,7 +22,6 @@ export default function DashboardPage() {
           </div>
           <OrdersBoard />
         </section>
-        <RecentOrdersSection />
         <DashboardPerformanceSection />
       </div>
     </DashboardShell>

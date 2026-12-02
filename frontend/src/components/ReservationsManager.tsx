@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import {
   Banknote,
   CalendarClock,
-  CheckCircle2,
   DoorOpen,
   Eye,
   Minus,
@@ -19,10 +18,8 @@ import {
   X,
 } from "lucide-react";
 import {
-  printReservationFinalBill,
   printReservationKot,
   type ReceiptRestaurant,
-  type ReservationFinalBill,
 } from "@/lib/printReceipt";
 import { formatMoney } from "@/lib/utils";
 import { toast } from "@/components/ToastProvider";
@@ -334,30 +331,6 @@ export function ReservationsManager() {
     setWizardStep("details");
   }
 
-  function reservationToBill(r: ReservationRow): ReservationFinalBill {
-    return {
-      id: r.id,
-      orderNumber: r.orderNumber,
-      customerName: r.customerName,
-      customerPhone: r.customerPhone,
-      reservedAt: r.reservedAt,
-      roomName: r.roomName,
-      roomPrice: r.roomPrice,
-      foodTotal: r.foodTotal || r.items.reduce((s, i) => s + i.subtotal, 0),
-      totalAmount: r.totalAmount,
-      advancePayment: r.advancePayment,
-      remainingPayment: r.remainingPayment,
-      status: r.status,
-      paymentHistory: r.paymentHistory,
-      items: r.items.map((i) => ({
-        itemName: i.itemName,
-        quantity: i.quantity,
-        unitPrice: i.unitPrice,
-        subtotal: i.subtotal,
-      })),
-    };
-  }
-
   async function saveAndPrintKot() {
     if (saving) return;
     const name = customerName.trim();
@@ -424,7 +397,7 @@ export function ReservationsManager() {
         data.restaurant
       );
 
-      toast.success("Reservation saved — KOT sent to printer.");
+      toast.success("Reservation saved — KOT printed. Order is in Recent Orders.");
       resetWizard();
       setPanel("list");
       await loadReservations(reserveDate);
@@ -488,27 +461,6 @@ export function ReservationsManager() {
       await loadReservations(reserveDate);
     } catch (e) {
       toast.error(e instanceof ApiError ? e.message : "Payment failed.");
-    }
-  }
-
-  async function completeAndPrint(r: ReservationRow) {
-    try {
-      const data = await apiJson<{
-        reservation: ReservationRow;
-        restaurant: ReceiptRestaurant;
-        readyToPrint?: boolean;
-      }>("/api/dashboard/reservations", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "complete", id: r.id }),
-      });
-
-      const rest = data.restaurant ?? restaurant ?? { name: "Cafe Foodizo" };
-      await printReservationFinalBill(reservationToBill(data.reservation), rest);
-      toast.success("Reservation completed — final bill printed.");
-      await loadReservations(reserveDate);
-    } catch (e) {
-      toast.error(e instanceof ApiError ? e.message : "Could not complete reservation.");
     }
   }
 
@@ -770,14 +722,6 @@ export function ReservationsManager() {
                     >
                       <Banknote className="h-3.5 w-3.5" /> Add payment
                     </button>
-                    <button
-                      type="button"
-                      className="btn-primary inline-flex items-center gap-1.5 text-xs"
-                      onClick={() => void completeAndPrint(r)}
-                      disabled={r.status === "COMPLETED" || r.status === "CANCELLED"}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Complete &amp; print bill
-                    </button>
                   </div>
                 </article>
               ))}
@@ -833,10 +777,20 @@ export function ReservationsManager() {
                             key={item.id}
                             type="button"
                             onClick={() => addItem(item)}
-                            className="rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 text-left hover:border-[var(--gold)]/50"
+                            className="flex min-h-[5.5rem] flex-col rounded-xl border border-[var(--border)] bg-[var(--bg-card)] p-3 text-left hover:border-[var(--gold)]/50"
                           >
-                            <p className="text-sm font-medium text-[var(--text)]">{item.name}</p>
-                            <p className="mt-1 text-sm font-semibold text-[var(--gold-bright)]">
+                            <p
+                              className="break-words text-sm font-semibold leading-snug text-[var(--text)]"
+                              title={item.name}
+                            >
+                              {item.name}
+                            </p>
+                            {item.description ? (
+                              <p className="mt-1 line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">
+                                {item.description}
+                              </p>
+                            ) : null}
+                            <p className="mt-auto pt-2 text-sm font-semibold tabular-nums text-[var(--gold-bright)]">
                               {formatMoney(item.price)}
                             </p>
                           </button>

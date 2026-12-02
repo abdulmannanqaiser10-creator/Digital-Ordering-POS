@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/api/cron/archive-reservations",
-      "schedule": "*/15 * * * *"
+      "schedule": "0 2 * * *"
     }
   ]
 }

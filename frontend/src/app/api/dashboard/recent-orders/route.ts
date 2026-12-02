@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { moveExpiredReservations } from "@/lib/reservation-archive";
 import { requireStaff } from "@/lib/session";
 import { pakistanDayRange } from "@/lib/timezone";
 
@@ -23,6 +24,12 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Enter a valid date." }, { status: 400 });
   }
   const restaurantId = session.user.restaurantId;
+  // Safety net when Vercel Hobby cannot run sub-daily crons: archive on feed load.
+  try {
+    await moveExpiredReservations(restaurantId);
+  } catch (archiveError) {
+    console.warn("[dashboard/recent-orders] archive skipped:", archiveError);
+  }
   const searchOrder = search
     ? {
         OR: [

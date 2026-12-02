@@ -81,26 +81,33 @@ reservation date/time is 12 hours old (Asia/Karachi), it leaves **All
 Reservations** and appears in **Recent Orders** with a Reservation badge. Rows
 are never deleted — the job only sets `movedToOrdersAt`.
 
-### Primary: Vercel Cron (every 15 minutes)
+### How archiving stays reliable (Hobby-safe)
 
-`frontend/vercel.json` schedules `GET /api/cron/archive-reservations` every 15
-minutes on the existing **foodizo-pos** project. Add this env var in
-**Vercel → Project → Settings → Environment Variables** (Production + Preview):
+1. **On-request archive** — `GET /api/dashboard/reservations` and
+   `GET /api/dashboard/recent-orders` call `moveExpiredReservations` (idempotent).
+2. **Client safety filter** — All Reservations never shows rows older than 12h
+   (Asia/Karachi), even before any job runs.
+3. **Vercel Cron (daily backup)** — Hobby plans only allow **one cron run per
+   day**. `vercel.json` schedules `GET /api/cron/archive-reservations` at
+   `0 2 * * *` (02:00 UTC). On **Pro**, you can change this to `*/15 * * * *`.
+4. **Neon pg_cron (recommended for 15-minute cadence on Hobby)** — run the SQL
+   below so the DB archives every 15 minutes without needing Vercel Pro.
+
+Add this env var in **Vercel → foodizo-pos → Settings → Environment Variables**
+(Production + Preview):
 
 | Variable       | Value |
 | -------------- | ----- |
-| `CRON_SECRET`  | A long random secret (also used by Vercel to authorize cron `Authorization: Bearer …`) |
+| `CRON_SECRET`  | A long random secret (Vercel cron sends `Authorization: Bearer …`) |
 
 Manual trigger:
 
 ```bash
-curl -H "Authorization: Bearer $CRON_SECRET" https://YOUR_DOMAIN/api/cron/archive-reservations
+curl -H "Authorization: Bearer $CRON_SECRET" https://foodizo-pos.vercel.app/api/cron/archive-reservations
 ```
 
 The job is idempotent (`movedToOrdersAt IS NULL` only). The first run also
-archives any existing reservations already older than 12 hours. Staff UI and
-`GET /api/dashboard/reservations` apply the same 12h filter client/server-side
-so expired rows never show in All Reservations even before cron runs.
+archives any existing reservations already older than 12 hours.
 
 ### Schema (additive, safe to re-run)
 
@@ -113,9 +120,7 @@ npx prisma db execute --file prisma/additive-reservation-archive.sql --schema pr
 `scripts/bootstrap-lexcore.ts` also ensures `movedToOrdersAt` on each Vercel
 build. No destructive migrations.
 
-### Optional backup: Neon pg_cron
-
-If you also want a DB-level backup job (optional; Vercel Cron is enough):
+### Neon pg_cron (15-minute schedule)
 
 ```bash
 npx prisma db execute --file prisma/reservation-archive-pg-cron.sql --schema prisma/schema.prisma
